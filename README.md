@@ -74,6 +74,9 @@ steps for each stage.
 - **Windows can refuse a policy write.** The widgets values are blocked by `ucpd.sys` on 24H2 and
   later; the import reports access denied, creates nothing, and `reg query` says not found. See the
   two environment-blocked checks below.
+- **A check can be a substring search, not a rename test.** The administrator rule runs `net user`
+  and fails if any account name contains `Admin` in any of fifteen languages. Renaming the built-in
+  account does nothing for it while another account still carries the string.
 
 ## Settings that can bite
 
@@ -125,9 +128,13 @@ Toggling Widgets off in Settings changes the user experience but writes user-sco
 machine-wide check still fails. Disabling `ucpd` would restore the write and remove a protection
 Microsoft added deliberately — not worth two checks.
 
-One check remains genuinely unexplained: the administrator rename (2.3.1.4). Both accounts are
-renamed and the Guest account is disabled, yet the check still fails, so it is probably reading more
-than the account name.
+The last check fails because of an account name, not a policy. The rule titled "Rename administrator
+account" does not look at the built-in account at all: it runs `net user`, reads every local account
+name, and passes only when none of them contains `Admin` — or the equivalent in any of the fifteen
+languages it matches. One account on this machine still contains that string, so the check fails.
+A name like `LocalAdm01` passes; a name like `SysAdmin` does not. Renaming that account to a name
+without `Admin` would pass the check; keeping the familiar name costs exactly one check, and is the
+choice made here.
 
 ## Rolling back
 

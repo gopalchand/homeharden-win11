@@ -38,7 +38,7 @@ optional bundle.
 | `cis-windows11-home-elevation-lockdown.reg` | Optional: blocks standard-user elevation entirely. Read the warning inside first |
 | `finish-hardening.ps1` | Password policy, SMBv1 removal, Guest account |
 | `services-audit.ps1` | Disables CIS-flagged services, sets audit policy |
-| `part4-extras.ps1` | Defender real-time protection check, optional account renames |
+| `part4-extras.ps1` | Defender real-time protection check, optional account renames and descriptions |
 | `backup-before-part3.ps1` | Exports keys, service start types and audit policy |
 | `rollback-*.reg` / `rollback-*.ps1` | One rollback per apply stage |
 
@@ -76,6 +76,9 @@ the [Part 3 and Part 4 guide](part4-guide.md).
   entire difference between the lockdown file and the default setup.
 - **Windows can refuse a policy write.** The widgets values are blocked by `ucpd.sys` on 24H2 and
   later. The import reports access denied, creates nothing, and `reg query` says not found.
+- **A check can be a substring search, not a rename test.** The administrator rule runs `net user`
+  and fails if any account name contains `Admin` in any of fifteen languages. Renaming the built-in
+  account changes nothing while another account still carries the string.
 
 ## Settings that can bite
 
@@ -227,7 +230,7 @@ These are left out on purpose:
 | IPv6 disable, Thunderbolt block, block Microsoft accounts | 3 |
 | Standard-user elevation prompt (passed only if you import the lockdown file) | 1 |
 | Widgets and news, blocked by the OS | 2 |
-| Unresolved: administrator rename | 1 |
+| Account name contains "Admin" (deliberate; passes if that name changes) | 1 |
 
 ### The two checks Windows will not let you set
 
@@ -252,9 +255,16 @@ in Settings changes what you see but writes user-scope values, so the machine-wi
 fails. Disabling `ucpd` restores the write and removes a protection Microsoft added deliberately —
 not a trade worth two checks. Both are recorded as environmental failures.
 
-That leaves one genuinely unexplained result: the administrator rename (2.3.1.4) still fails even
-though the account is `LocalAdmf3w0t` and Guest is disabled, so the check is probably reading more
-than the account name. Inspect its rule in `windows-home-11.yml` if you want the point.
+### The check that is about a name, not a policy
+
+The rule titled "Rename administrator account" does not inspect the built-in account by RID. It
+runs `net user`, reads every local account name, and passes only when none of them contains
+`Admin` — or the same word in any of the fifteen languages the rule matches, from `Администратор`
+to `管理者`. One account on this machine still contains that string, so the check fails.
+
+The distinction matters when choosing a new name. `LocalAdm01` passes because `Adm` is not `Admin`.
+`SysAdmin` does not pass. Renaming the offending account to something without `Admin` in it would
+pass the check; keeping the familiar name costs exactly one check, and that is the choice made here.
 
 ## Rolling back
 

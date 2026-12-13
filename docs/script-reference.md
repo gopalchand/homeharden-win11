@@ -249,7 +249,8 @@ The rename and the description are two separate steps on purpose. Renaming alone
 leaves the factory description in place - `Built-in account for guest access to
 the computer/domain` - which identifies the account as reliably as the name it
 was given. The description is what most rename guides omit, and what an
-enumeration tool reads first.
+enumeration tool reads first. The CIS administrator remediation says the same
+thing explicitly: change the default description for the local administrator.
 
 The step is safe to re-run:
 
@@ -261,10 +262,29 @@ The step is safe to re-run:
   reporting a failed rename.
 
 Locate, rename and description failures are tracked separately, so the exit code
-names the step that actually failed. Only the account name is scored; the
-description changes nothing for the scan result, but it is worth doing on its own
-merits. Note that the two new names are arbitrary - any name other than
-`Administrator` or `Guest` satisfies both checks.
+names the step that actually failed.
+
+### What the two checks actually read
+
+Neither rule inspects the built-in account by RID, so the rename is only part of
+the story.
+
+- **Administrator (2.3.1.4).** The rule runs `net user` with no arguments, which
+  lists every local account, and passes only when that listing contains none of
+  the strings it matches: `Admin`, `Администратор`, `Amministratore`, `Beheerder`,
+  `Järjestelmänvalvoja`, `Správce`, `Rendszergazda`, `Yönetici`, `Διαχειριστής`,
+  `管理者`, `管理员`, `系統管理員`, `관리자`, `مسؤول`, `מנהל`, `ผู้ดูแลระบบ`. It is a
+  substring search across all names. `LocalAdm01` passes because `Adm` is not
+  `Admin`; `SysAdmin` or `LocalAdmin` would fail it.
+- **Guest (2.3.1.5).** The rule queries `Win32_UserAccount` for the local account
+  whose SID ends in `-501` and passes when that account is **disabled**. The name
+  is not tested at all.
+
+So a machine can satisfy the guest check with any name provided the account is
+disabled, and satisfies the administrator check only by avoiding `Admin` as a
+substring in every account name. The description is not scored by either rule,
+but it is worth setting anyway: leaving `Built-in account for guest access to the
+computer/domain` in place identifies the account as clearly as the name did.
 
 ---
 
@@ -353,6 +373,9 @@ elevation denied.
 - **The two widgets values** in part 4 cannot be written on Windows 11 24H2 and
   later, because `ucpd.sys` blocks them. The import reports access denied and
   `reg query` says not found; that is the operating system, not a bad file.
+- **Account names containing `Admin`** fail the administrator rename check even
+  after the built-in account is renamed, because the rule greps every account
+  name. Rename the offending account, or accept one failed check.
 
 Each change is reversible with the matching rollback file - see
 `backup-rollback-guide.md`.
