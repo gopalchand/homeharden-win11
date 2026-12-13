@@ -65,7 +65,8 @@ steps for each stage.
 ## Settings that can bite
 
 Rows marked *optional file* only apply if you import `cis-windows11-home-part4-optional.reg`. Read
-section 5 of the [Part 4 guide](docs/part4-guide.md) first.
+section 5 of the [Part 4 guide](docs/part4-guide.md) first. Import that file **after** the main
+part 4 file, because it overrides one value the main file also writes.
 
 | Setting | Effect |
 |---------|--------|
@@ -81,6 +82,7 @@ section 5 of the [Part 4 guide](docs/part4-guide.md) first.
 | Feature updates deferred 180 days (*optional file*) | Major Windows updates delayed |
 | Kernel DMA enumeration blocked (*optional file*) | Some external DMA and Thunderbolt devices blocked |
 | Defender ASR rules and Network Protection (*optional file*) | Can block legitimate apps or sites; inactive while real-time protection is off |
+| Kerberos RC4 dropped (*optional file*) | The optional file sets `0x7FFFFFF8` instead of `0x7FFFFFFC`. Devices that only speak RC4-HMAC — older NAS boxes, some printers and Kerberos appliances — stop authenticating |
 
 ## What still fails (50 checks)
 
