@@ -70,7 +70,7 @@ bulk of the registry-settable checks parts 1 and 2 did not cover.
 |------|--------------|--------|
 | LSA | `LmCompatibilityLevel=5`, `DisableDomainCreds=1`, `UseMachineId=1`, anonymous restrictions | NTLMv2 only, no credential caching, hardened anonymous access |
 | NTLM session security | `NTLMMinClientSec`/`NTLMMinServerSec=0x20080000`, `allownullsessionfallback=0` | Require NTLMv2 + 128-bit + no NULL fallback |
-| Kerberos | `SupportedEncryptionTypes=0x7FFFFFFC` | AES128/AES256/future **plus RC4**; the CIS check accepts either this or `0x7FFFFFF8` |
+| Kerberos (inert) | `SupportedEncryptionTypes` under `Control\Lsa\Kerberos` | The check reads the `Policies\System` path, which part 4 writes. This copy earns nothing and can stay |
 | PKU2U | `AllowOnlineID=0` | Blocks online-identity PKU2U auth |
 | Netlogon | `RequireSignOrSeal=1`, `SealSecureChannel=1`, `SignSecureChannel=1`, `RequireStrongKey=1`, `MaximumPasswordAge=30` | Signed/sealed secure channel, strong key |
 | SMB server | `AutoDisconnect=15`, `EnableForcedLogOff=1`, `SMBServerNameHardeningLevel=1`, `RestrictNullSessAccess=1`, empty NullSessionPipes/Shares | Session idle timeout, SPN validation, no null sessions |
@@ -93,10 +93,6 @@ bulk of the registry-settable checks parts 1 and 2 did not cover.
 > Reboot and run `gpupdate /force` after import - many of these are policy keys
 > that only take effect once the policy engine re-reads them.
 
-> The Kerberos value keeps RC4 available because older NAS boxes and
-> Kerberos-dependent appliances may need it. The tighter `0x7FFFFFF8` passes the
-> same check, and is deliberately not used here. See issue #10 before changing it.
-
 ---
 
 ## 4. `cis-windows11-home-part4.reg` and the optional file
@@ -108,6 +104,7 @@ reads. It is the stage that moves the score from 48% to 88%.
 
 | Area | What it sets | Effect |
 |------|--------------|--------|
+| Kerberos | `SupportedEncryptionTypes=0x7FFFFFFC` under `Policies\System\Kerberos\Parameters` | AES128/AES256/future **plus RC4**; the check accepts this or `0x7FFFFFF8` |
 | Firewall | Notifications off, logging path/size for all profiles, public profile ignores local rules | Full logging, stricter public profile |
 | Network | Insecure guest logons off, peer networking off, bridge/ICS restrictions, RPC and spooler hardening | Smaller network attack surface |
 | Credentials | Smart card removal lock, CredSSP remediation, protected credential delegation, SSP/AP load blocked | Harder credential theft |
@@ -118,10 +115,16 @@ reads. It is the stage that moves the score from 48% to 88%.
 
 `cis-windows11-home-part4-optional.reg` is separate because each setting changes
 behaviour: printing, incoming RDP and file sharing can stop, the camera can be
-disabled, sleep behaviour changes, and feature updates are deferred 180 days.
-Read section 5 of `part4-guide.md` before importing it.
+disabled, sleep behaviour changes, feature updates are deferred 180 days, and
+RC4 is dropped from the allowed Kerberos types. Read section 5 of
+`part4-guide.md` before importing it.
 
-Roll back both files with `reg import rollback-part4.reg`.
+Import the optional file **after** the main file. Both write
+`SupportedEncryptionTypes`, and the optional file's `0x7FFFFFF8` is the value
+that should win.
+
+Roll back both files with `reg import rollback-part4.reg`, which deletes
+`SupportedEncryptionTypes` outright rather than restoring `0x7FFFFFFC`.
 
 ---
 
@@ -260,8 +263,9 @@ in and elevate before rebooting.
 - **Part 3 policy keys** need a reboot / `gpupdate` before they take effect.
 - **Tamper Protection** may block the Defender steps in `finish-hardening.ps1`
   and `part4-extras.ps1`; the policy keys in the `.reg` still apply.
-- **Kerberos keeps RC4 enabled** at `0x7FFFFFFC`, which the check accepts.
-  Tightening it to `0x7FFFFFF8` can stop older devices authenticating.
+- **Kerberos** is left at `0x7FFFFFFC` by the main part 4 file, so RC4 stays
+  available and the check still passes. The optional file tightens it to
+  `0x7FFFFFF8`, which can stop RC4-only devices from authenticating.
 
 Each change is reversible with the matching rollback file - see
 `backup-rollback-guide.md`.
