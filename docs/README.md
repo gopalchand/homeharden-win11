@@ -2,10 +2,12 @@
 *** USE AT YOUR OWN RISK - THIS IS NOT AN OFFICIAL CIS PRODUCT ***
 
 Registry and PowerShell hardening for **Windows 11 Home (standalone)**, scored by a custom
-Wazuh SCA policy (`windows-home-11.yml`, policy ID `win11_home`). Windows 11 Home has no Group Policy
+Wazuh SCA policy (`windows-home-11.yml`). Windows 11 Home has no Group Policy
 editor, so every setting is applied through `.reg` files and PowerShell instead.
 
-See [https://gist.github.com/gopalchand/dbf1b5f1bccdca4805019e7b49b50461](https://gist.github.com/gopalchand/dbf1b5f1bccdca4805019e7b49b50461) for the windows-home-11.yml policy instructions
+See [policy/README.md](../policy/README.md) for how to obtain and generate the
+`windows-home-11.yml` policy. The file is built locally from the copy that ships with Wazuh,
+rather than downloaded, because it is derived from CIS Benchmark content.
 Note that this is a personal Home-edition baseline, not an official CIS product.
 
 ## Results
@@ -13,7 +15,7 @@ Note that this is a personal Home-edition baseline, not an official CIS product.
 | Stage | Passed | Failed | Score |
 |-------|--------|--------|-------|
 | Original scan (Enterprise CIS policy) | 128 | 346 | 27%|
-| Home-specific SCA policy | 124 | 315 | 28%|
+| Home-specific SCA policy | 124 | 315 | 28% |
 | After parts 1-3 and both scripts | 213 | 226 | 48% |
 | After part 4 | 389 | 50 | 88% |
 
@@ -41,6 +43,9 @@ Note that this is a personal Home-edition baseline, not an official CIS product.
 3. Run `finish-hardening.ps1`, `services-audit.ps1` and `part4-extras.ps1`.
 4. `gpupdate /force`, reboot, then restart the Wazuh agent (`Restart-Service WazuhSvc`) to re-scan.
 
+Before rebooting, check that you can still sign in and elevate. The commands are in section 1 of
+the [Part 3 and Part 4 guide](part4-guide.md).
+
 ## Lessons learned
 
 - **SCA checks read specific registry paths.** Part 3 wrote some values to the wrong place,
@@ -58,11 +63,14 @@ Note that this is a personal Home-edition baseline, not an official CIS product.
 | Setting | Effect |
 |---------|--------|
 | `NoConnectedUser=3` | Blocks Microsoft account sign-in. Check with `Get-LocalUser \| Select Name, PrincipalSource` first. |
+| `ConsentPromptBehaviorUser=0` (optional file) | Standard users cannot elevate at all; relies on Secondary Logon (`seclogon`) staying enabled |
 | `DisableFileSyncNGSC=1` | Turns off OneDrive file sync |
 | `LmCompatibilityLevel=5` | Older NAS drives and printers may fail to connect |
 | `DisableDomainCreds=1` | Windows stops saving network passwords |
 | SMBv1 removal | Breaks very old printers and scanners |
 | Spooler, RDP, Server disabled (optional file) | No printing, incoming RDP or file sharing |
+| Camera disabled (optional file) | Webcams stop working in apps |
+| Feature updates deferred 180 days (optional file) | Major Windows updates delayed |
 | Password policy (length 14, history 24, lockout 5) | Affects every user at next sign-in |
 
 ## What still fails (50 checks)
@@ -82,9 +90,10 @@ These are left out on purpose:
 
 ## Rolling back
 
-Every apply file has a matching rollback. On a physical PC the safety net is a System Restore
-point plus `reg export` backups and a service-startup CSV, not a VM snapshot. Test on one
-machine before applying elsewhere.
+Every apply file has a matching rollback. Rollback files delete the values the stage added; they
+do not restore whatever was there before. For exact prior state, import the `reg export` backups
+in `C:\backup\`. On a physical PC the safety net is a System Restore point plus those backups and
+a service-startup CSV, not a VM snapshot. Test on one machine before applying elsewhere.
 
 ## Caveats
 
