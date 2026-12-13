@@ -10,8 +10,13 @@ File groups:
 - `cis-windows11-home.reg` - part 1, core security
 - `cis-windows11-home-part2.reg` - part 2, privacy + machine-wide extras
 - `cis-windows11-home-part3.reg` - part 3, LSA / network / MSS / firewall logging / event logs
+- `cis-windows11-home-part4.reg` - part 4, exact registry paths for the remaining failed checks
+- `cis-windows11-home-part4-optional.reg` - part 4 settings with a behaviour change
 - `finish-hardening.ps1` - settings that cannot be done via the registry
 - `services-audit.ps1` - service disabling + audit policy
+- `part4-extras.ps1` - Defender real-time protection, optional account renames
+- `backup-before-part3.ps1` - registry exports, service snapshot, audit policy backup
+- `rollback-*` - one rollback per apply stage
 
 ---
 
@@ -65,7 +70,7 @@ bulk of the registry-settable checks parts 1 and 2 did not cover.
 |------|--------------|--------|
 | LSA | `LmCompatibilityLevel=5`, `DisableDomainCreds=1`, `UseMachineId=1`, anonymous restrictions | NTLMv2 only, no credential caching, hardened anonymous access |
 | NTLM session security | `NTLMMinClientSec`/`NTLMMinServerSec=0x20080000`, `allownullsessionfallback=0` | Require NTLMv2 + 128-bit + no NULL fallback |
-| Kerberos | `SupportedEncryptionTypes=0x7FFFFFF8` | AES128/AES256/future encryption |
+| Kerberos | `SupportedEncryptionTypes=0x7FFFFFFC` | AES128/AES256/future **plus RC4**; the CIS check accepts either this or `0x7FFFFFF8` |
 | PKU2U | `AllowOnlineID=0` | Blocks online-identity PKU2U auth |
 | Netlogon | `RequireSignOrSeal=1`, `SealSecureChannel=1`, `SignSecureChannel=1`, `RequireStrongKey=1`, `MaximumPasswordAge=30` | Signed/sealed secure channel, strong key |
 | SMB server | `AutoDisconnect=15`, `EnableForcedLogOff=1`, `SMBServerNameHardeningLevel=1`, `RestrictNullSessAccess=1`, empty NullSessionPipes/Shares | Session idle timeout, SPN validation, no null sessions |
@@ -88,26 +93,65 @@ bulk of the registry-settable checks parts 1 and 2 did not cover.
 > Reboot and run `gpupdate /force` after import - many of these are policy keys
 > that only take effect once the policy engine re-reads them.
 
+> The Kerberos value keeps RC4 available because older NAS boxes and
+> Kerberos-dependent appliances may need it. The tighter `0x7FFFFFF8` passes the
+> same check, and is deliberately not used here. See issue #10 before changing it.
+
 ---
 
-## 4. `finish-hardening.ps1` (non-registry settings)
+## 4. `cis-windows11-home-part4.reg` and the optional file
+
+Applies via: `reg import cis-windows11-home-part4.reg` (elevated).
+
+Part 4 rewrites the remaining failed checks at the exact paths the SCA policy
+reads. It is the stage that moves the score from 48% to 88%.
+
+| Area | What it sets | Effect |
+|------|--------------|--------|
+| Firewall | Notifications off, logging path/size for all profiles, public profile ignores local rules | Full logging, stricter public profile |
+| Network | Insecure guest logons off, peer networking off, bridge/ICS restrictions, RPC and spooler hardening | Smaller network attack surface |
+| Credentials | Smart card removal lock, CredSSP remediation, protected credential delegation, SSP/AP load blocked | Harder credential theft |
+| Telemetry | CEIP, handwriting data, feedback notifications, diagnostic limits, online tips, GameDVR | Less data leaving the machine |
+| Defender | File hash computation, removable drive and email scanning, SmartScreen set to Block | No "run anyway" bypass |
+| RDP / WinRM | Redirection blocked, SSL layer, idle and disconnect timeouts, digest/RunAs/shell off | Stricter remote management |
+| Cleanup | Deletes `SpynetReporting` | Restores the value the check expects to be absent |
+
+`cis-windows11-home-part4-optional.reg` is separate because each setting changes
+behaviour: printing, incoming RDP and file sharing can stop, the camera can be
+disabled, sleep behaviour changes, and feature updates are deferred 180 days.
+Read section 5 of `part4-guide.md` before importing it.
+
+Roll back both files with `reg import rollback-part4.reg`.
+
+---
+
+## 5. `finish-hardening.ps1` (non-registry settings)
 
 Run via: `powershell -ExecutionPolicy Bypass -File .\finish-hardening.ps1`
 (elevated).
 
-| Step | Command it runs | Effect |
-|------|-----------------|--------|
-| Password / lockout policy | `net accounts /minpwlen:14 /maxpwage:365 /minpwage:1 /uniquepw:24 /lockoutthreshold:5 /lockoutduration:15 /lockoutwindow:15` | Min length 14, history 24, lockout after 5 tries for 15 min |
+| Step | What it runs | Effect |
+|------|--------------|--------|
+| Password / lockout policy | `net accounts` once per setting: `/minpwlen:14`, `/maxpwage:365`, `/minpwage:1`, `/uniquepw:24`, `/lockoutthreshold:5`, `/lockoutduration:15`, `/lockoutwindow:15` | Min length 14, history 24, lockout after 5 tries for 15 min |
 | SMBv1 removal | `Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol -NoRestart` | Removes SMBv1 feature (reboot required) |
 | Guest account | `net user guest /active:no` | Guest login disabled |
-| Firewall re-assert | `Set-NetFirewallProfile ... -Enabled True` | Belt-and-suspenders on top of the .reg |
+| Firewall re-assert | `Set-NetFirewallProfile ... -Enabled True` | Belt-and-suspenders on top of the `.reg` |
 | Defender preferences | `Set-MpPreference ...` | Sets Defender runtime preferences |
 
-Ends with a verification block that prints the current state of each item.
+Each `net accounts` call is checked separately, so a failure names the setting
+that did not apply. The script then exports the local security policy with
+`secedit` and compares the numeric keys against the expected values, printing
+OK or MISMATCH for each one. SMBv1 and the guest account are checked the same
+way.
+
+If any step fails or does not verify, the script prints INCOMPLETE and exits 1.
+If the `secedit` export itself cannot run, the result is INCOMPLETE even though
+the policy probably applied - see `backup-rollback-guide.md` for how to tell the
+two cases apart.
 
 ---
 
-## 5. `services-audit.ps1` (services + audit policy)
+## 6. `services-audit.ps1` (services + audit policy)
 
 Run via: `powershell -ExecutionPolicy Bypass -File .\services-audit.ps1`
 (elevated). Two jobs a `.reg` cannot do.
@@ -121,9 +165,70 @@ Safety: the risky services that break functionality - **Spooler** (printing),
 **LanmanServer** (file sharing), **TermService** (RDP) - are **commented out**
 in the script. Uncomment only if you intend to lose those features.
 
+Before changing anything, the script writes a timestamped service snapshot to
+`C:\backup\part3\services-before-<timestamp>.csv`. The list of services it
+disables lives in `scripts/services-cis-list.ps1`, shared with the rollback.
+
 > Disabling services and audit changes are not registry values. Roll them back
-> with `rollback-services-audit.ps1`, which restores startup types from the
-> saved CSV and the audit policy from the auditpol backup.
+> with `rollback-services-audit.ps1`, which re-enables only the services in that
+> list and restores the audit policy from the auditpol backup.
+
+---
+
+## 7. `part4-extras.ps1` (Defender and optional renames)
+
+Run via: `powershell -ExecutionPolicy Bypass -File .\part4-extras.ps1`
+(elevated).
+
+| Job | What it does | Effect |
+|-----|--------------|--------|
+| Defender status | Lists registered AV products and current Defender state | Shows whether another AV owns protection |
+| Real-time protection | `Set-MpPreference -DisableRealtimeMonitoring $false`, then reads the value back | Reports on, or explains why it stayed off |
+
+When protection stays off, the script distinguishes Tamper Protection rejecting
+the write from a third-party AV owning protection, because the fix differs.
+
+With `-RenameAccounts` it renames the built-in accounts to `LocalAdmf3w0t` and
+`Visitor06s4d`, then confirms each rename with `Get-LocalUser`. A rename that
+did not take prints FAILED instead of a success message. Any other account whose
+name contains "admin" or "guest" still matches checks 2.3.1.4 and 2.3.1.5.
+
+---
+
+## 8. `backup-before-part3.ps1` (run before part 3)
+
+Run via: `powershell -ExecutionPolicy Bypass -File .\backup-before-part3.ps1`
+(elevated), before importing part 3 and before running `services-audit.ps1`.
+
+| Job | What it does |
+|-----|--------------|
+| Registry exports | Exports the ~21 keys part 3 touches into `C:\backup\part3\`, checking each file exists and is non-empty |
+| Service snapshot | Writes a timestamped `services-before-<timestamp>.csv`, and creates `services-before.csv` only if it is absent |
+| Audit policy | `auditpol /backup` into `C:\backup\part3\audit-before.csv` |
+
+It prints OK or FAILED per key, a summary table, and exits 1 if any export is
+missing. A missing key often means the key does not exist on that build, which
+is harmless; read the FAILED lines before applying part 3.
+
+An existing `services-before.csv` is never overwritten, because a snapshot taken
+after hardening would record disabled services and the rollback would then
+restore them to Disabled.
+
+---
+
+## 9. Rollback scripts
+
+| File | Undoes |
+|------|--------|
+| `rollback-cis-windows11.reg` | Parts 1 and 2 |
+| `rollback-part3.reg` | Part 3 |
+| `rollback-part4.reg` | Part 4, main and optional |
+| `rollback-finish-hardening.ps1` | Password policy, SMBv1, guest account |
+| `rollback-services-audit.ps1` | Service startup types and audit policy |
+
+Rollback files delete the values the forward file added. They do not restore
+whatever was there before; for that, import the `reg export` backups from
+`C:\backup\`. Full sequence in `backup-rollback-guide.md`.
 
 ---
 
@@ -134,9 +239,15 @@ in the script. Uncomment only if you intend to lose those features.
 3. `reg import cis-windows11-home-part3.reg`
 4. `powershell -ExecutionPolicy Bypass -File .\finish-hardening.ps1`
 5. `powershell -ExecutionPolicy Bypass -File .\services-audit.ps1`
-6. `gpupdate /force`
-7. Reboot.
-8. Test printing, USB/AutoPlay, login, remote access, file sharing.
+6. `reg import cis-windows11-home-part4.reg`
+7. Optional: `reg import cis-windows11-home-part4-optional.reg`
+8. `powershell -ExecutionPolicy Bypass -File .\part4-extras.ps1`
+9. `gpupdate /force`
+10. Reboot.
+11. Test printing, USB/AutoPlay, login, remote access, file sharing.
+
+Run `backup-before-part3.ps1` before step 3, and check that you can still sign
+in and elevate before rebooting.
 
 ---
 
@@ -147,8 +258,10 @@ in the script. Uncomment only if you intend to lose those features.
 - **Service disabling** breaks functionality tied to that service; the risky
   ones are commented out by default.
 - **Part 3 policy keys** need a reboot / `gpupdate` before they take effect.
-- **Tamper Protection** may block the Defender step in `finish-hardening.ps1`;
-  the policy keys in the `.reg` still apply.
+- **Tamper Protection** may block the Defender steps in `finish-hardening.ps1`
+  and `part4-extras.ps1`; the policy keys in the `.reg` still apply.
+- **Kerberos keeps RC4 enabled** at `0x7FFFFFFC`, which the check accepts.
+  Tightening it to `0x7FFFFFF8` can stop older devices authenticating.
 
 Each change is reversible with the matching rollback file - see
 `backup-rollback-guide.md`.
