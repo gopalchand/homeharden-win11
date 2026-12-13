@@ -66,7 +66,7 @@ the [Part 3 and Part 4 guide](part4-guide.md).
   so they never counted. Part 4 was generated directly from the failed-check list, using the
   exact path and value each check reads. That single step moved the score from 48% to 88%.
 - **A value can break a check.** Setting `SpynetReporting` made check 18.10.42.5.2 fail,
-  because the check passes only when the value is absent.
+  because that check passes only when the value is absent.
 - **`.reg` import needs the header on line one.** Comments above
   `Windows Registry Editor Version 5.00` cause "you can only import binary registry files".
 - **Standalone PCs can't pass domain checks.** The domain-member checks (2.3.6.x, 18.6.14.1)
@@ -74,6 +74,8 @@ the [Part 3 and Part 4 guide](part4-guide.md).
 - **A stricter UAC value costs one check.** `ConsentPromptBehaviorUser=1` keeps the standard-user
   credential prompt working but fails the check that wants elevation denied. That check is now the
   entire difference between the lockdown file and the default setup.
+- **Windows can refuse a policy write.** The widgets values are blocked by `ucpd.sys` on 24H2 and
+  later. The import reports access denied, creates nothing, and `reg query` says not found.
 
 ## Settings that can bite
 
@@ -224,7 +226,35 @@ These are left out on purpose:
 | Services not installed | 2 |
 | IPv6 disable, Thunderbolt block, block Microsoft accounts | 3 |
 | Standard-user elevation prompt (passed only if you import the lockdown file) | 1 |
-| Unresolved (account rename, news/widgets) | 3 |
+| Widgets and news, blocked by the OS | 2 |
+| Unresolved: administrator rename | 1 |
+
+### The two checks Windows will not let you set
+
+Part 4 writes both of these:
+
+```
+HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds\EnableFeeds = 0
+```
+
+On Windows 11 24H2 and later the User Choice Protection Driver (`ucpd.sys`) refuses those writes
+for every process outside its allow list, elevated or not. The import reports access denied, the
+values are never created, and `reg query` answers "unable to find" — which reads like a broken
+import but is the driver refusing. Confirm in an elevated window:
+
+```powershell
+reg add "HKLM\SOFTWARE\Policies\Microsoft\Dsh" /v AllowNewsAndInterests /t REG_DWORD /d 0 /f
+```
+
+"Access is denied" means the block is active and no `.reg` file can defeat it. Toggling Widgets off
+in Settings changes what you see but writes user-scope values, so the machine-wide check still
+fails. Disabling `ucpd` restores the write and removes a protection Microsoft added deliberately —
+not a trade worth two checks. Both are recorded as environmental failures.
+
+That leaves one genuinely unexplained result: the administrator rename (2.3.1.4) still fails even
+though the account is `LocalAdmf3w0t` and Guest is disabled, so the check is probably reading more
+than the account name. Inspect its rule in `windows-home-11.yml` if you want the point.
 
 ## Rolling back
 

@@ -71,6 +71,9 @@ steps for each stage.
 - **A stricter UAC value costs one check.** `ConsentPromptBehaviorUser=1` keeps the standard-user
   credential prompt working but fails the check that wants elevation denied. That one check is now
   the entire difference between the optional lockdown file and the default setup.
+- **Windows can refuse a policy write.** The widgets values are blocked by `ucpd.sys` on 24H2 and
+  later; the import reports access denied, creates nothing, and `reg query` says not found. See the
+  two environment-blocked checks below.
 
 ## Settings that can bite
 
@@ -99,8 +102,32 @@ part 4 file, because it overrides one value the main file also writes.
 Left out on purpose: BitLocker policies (18), LAPS (7), domain-member checks (7),
 virtualization-based security (6), Microsoft Store removal (4), services not installed (2),
 and three others (IPv6, Thunderbolt block, Microsoft-account block). A further check, the
-standard-user elevation prompt, fails unless you import the separate lockdown file. Three
-checks are unresolved: administrator rename and the news/widgets settings.
+standard-user elevation prompt, fails unless you import the separate lockdown file.
+
+Two checks are blocked by the operating system itself. Part 4 writes both values:
+
+```
+HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests = 0
+HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds\EnableFeeds = 0
+```
+
+On Windows 11 24H2 and later the User Choice Protection Driver (`ucpd.sys`) refuses those writes
+for every process outside its allow list, elevated or not. The import reports access denied, the
+values are never created, and `reg query` replies "unable to find" — which is why the checks keep
+failing after a clean import. Confirm with:
+
+```powershell
+reg add "HKLM\SOFTWARE\Policies\Microsoft\Dsh" /v AllowNewsAndInterests /t REG_DWORD /d 0 /f
+```
+
+"Access is denied" in an elevated window means the block is active and no registry file can fix it.
+Toggling Widgets off in Settings changes the user experience but writes user-scope values, so the
+machine-wide check still fails. Disabling `ucpd` would restore the write and remove a protection
+Microsoft added deliberately — not worth two checks.
+
+One check remains genuinely unexplained: the administrator rename (2.3.1.4). Both accounts are
+renamed and the Guest account is disabled, yet the check still fails, so it is probably reading more
+than the account name.
 
 ## Rolling back
 
