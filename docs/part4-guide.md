@@ -32,6 +32,29 @@ reg delete "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" /v N
 
 Removing it costs one passing check (2.3.1.1).
 
+### Sign-in and elevation still work
+
+Run this after each batch, before rebooting, while you still have a working session to
+diagnose problems:
+
+```powershell
+# Account types
+Get-LocalUser | Select-Object Name, Enabled, PrincipalSource, LastLogon
+
+# Current user still holds the Administrators token
+whoami /groups | Select-String "S-1-5-32-544"
+
+# Secondary Logon running (needed for ConsentPromptBehaviorUser=0)
+Get-Service seclogon | Select-Object Name, Status, StartType
+
+# UAC values are what you expect
+Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" |
+    Select-Object EnableLUA, ConsentPromptBehaviorAdmin, ConsentPromptBehaviorUser, PromptOnSecureDesktop
+```
+
+A reboot makes these problems harder to see, because a broken sign-in or elevation path only
+shows itself at the logon screen.
+
 ---
 
 ## 2. Part 3 values with a user-visible effect
@@ -91,6 +114,7 @@ reg export "HKLM\SOFTWARE\Policies" C:\backup\policies-before-part4.reg /y
 ```
 
 3. Resolve the Microsoft account question (section 1).
+4. Run the sign-in and elevation checks from section 1 before you reboot.
 
 ### Apply order
 **Only perform the Optional part 4 registry load after you have checked what changes (see section 5).**
@@ -141,6 +165,11 @@ Effects worth knowing:
 | Defender ASR rules and Network Protection | Can block legitimate apps or sites; inactive while real-time protection is off |
 | Feature updates deferred 180 days | **Major Windows updates delayed** |
 | Legal notice at logon | Banner shown at every sign-in |
+
+With `ConsentPromptBehaviorUser=0`, standard users get no consent prompt at all; they must type
+administrator credentials to elevate. That path depends on the Secondary Logon service
+(`seclogon`), which `services-audit.ps1` leaves running on purpose. Do not disable Secondary
+Logon afterwards, or standard users lose the ability to supply alternate credentials.
 
 ---
 
