@@ -1,7 +1,7 @@
 # homeharden-win11
 
 Registry and PowerShell hardening for **Windows 11 Home (standalone)**, scored with a custom
-Wazuh SCA policy (`windows-home-11.yml`, policy ID `win11_home`). Windows 11 Home has no Group
+Wazuh SCA policy (`windows-home-11.yml`). Windows 11 Home has no Group
 Policy editor, so every setting is applied through `.reg` files and PowerShell instead.
 
 > Based on the CIS Benchmarks®. This is a personal baseline, not an official CIS product, and is
