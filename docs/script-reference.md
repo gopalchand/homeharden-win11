@@ -137,7 +137,7 @@ Run via: `powershell -ExecutionPolicy Bypass -File .\finish-hardening.ps1`
 |------|--------------|--------|
 | Password / lockout policy | `net accounts` once per setting: `/minpwlen:14`, `/maxpwage:365`, `/minpwage:1`, `/uniquepw:24`, `/lockoutthreshold:5`, `/lockoutduration:15`, `/lockoutwindow:15` | Min length 14, history 24, lockout after 5 tries for 15 min |
 | SMBv1 removal | `Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol -NoRestart` | Removes SMBv1 feature (reboot required) |
-| Guest account | `net user guest /active:no` | Guest login disabled |
+| Guest account | Finds the account with RID 501, then `Disable-LocalUser` if it is still enabled | Guest login disabled |
 | Firewall re-assert | `Set-NetFirewallProfile ... -Enabled True` | Belt-and-suspenders on top of the `.reg` |
 | Defender preferences | `Set-MpPreference ...` | Sets Defender runtime preferences |
 
@@ -146,6 +146,13 @@ that did not apply. The script then exports the local security policy with
 `secedit` and compares the numeric keys against the expected values, printing
 OK or MISMATCH for each one. SMBv1 and the guest account are checked the same
 way.
+
+The Guest step does not use the name `guest`. It locates the account by its
+relative identifier (RID 501), because `part4-extras.ps1 -RenameAccounts` renames
+the account and a name-based lookup then fails on a machine where the account is
+perfectly fine. The step prints the account's real name, skips cleanly when no
+RID 501 account exists, and reads `Enabled` back after disabling rather than
+trusting the call.
 
 If any step fails or does not verify, the script prints INCOMPLETE and exits 1.
 If the `secedit` export itself cannot run, the result is INCOMPLETE even though
@@ -191,10 +198,24 @@ Run via: `powershell -ExecutionPolicy Bypass -File .\part4-extras.ps1`
 When protection stays off, the script distinguishes Tamper Protection rejecting
 the write from a third-party AV owning protection, because the fix differs.
 
+If SecurityCenter2 reports no products at all, the script says so and notes that
+this is not proof no antivirus is installed - Windows Security > Providers is
+the authority. When a product other than Defender is registered, it names that
+product and states that Defender real-time protection stays off by design while
+it is the active provider. That is the expected state on such a machine, not a
+hardening failure.
+
+Both `Get-MpPreference` and `Get-MpComputerStatus` are guarded. If either cannot
+be read - Defender service stopped, or a third-party AV blocking the query -
+the script prints `UNKNOWN` and does not draw a conclusion, rather than ending
+the run before the explanation appears. The script exits 1 when a check failed
+or a read failed, and 0 when everything verified.
+
 With `-RenameAccounts` it renames the built-in accounts to `LocalAdmf3w0t` and
 `Visitor06s4d`, then confirms each rename with `Get-LocalUser`. A rename that
-did not take prints FAILED instead of a success message. Any other account whose
-name contains "admin" or "guest" still matches checks 2.3.1.4 and 2.3.1.5.
+did not take prints FAILED instead of a success message and counts toward the
+exit code. Any other account whose name contains "admin" or "guest" still
+matches checks 2.3.1.4 and 2.3.1.5.
 
 ---
 
@@ -263,6 +284,10 @@ in and elevate before rebooting.
 - **Part 3 policy keys** need a reboot / `gpupdate` before they take effect.
 - **Tamper Protection** may block the Defender steps in `finish-hardening.ps1`
   and `part4-extras.ps1`; the policy keys in the `.reg` still apply.
+- **A third-party antivirus** registered with Security Center keeps Defender's
+  real-time protection off by design. The Defender checks will not pass on such
+  a machine, and `part4-extras.ps1` reports this rather than treating it as a
+  failure.
 - **Kerberos** is left at `0x7FFFFFFC` by the main part 4 file, so RC4 stays
   available and the check still passes. The optional file tightens it to
   `0x7FFFFFF8`, which can stop RC4-only devices from authenticating.
