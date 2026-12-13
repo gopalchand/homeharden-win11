@@ -24,7 +24,7 @@ Start with the README-first guide, then use the reference and rollback guides as
 
 | Guide | What it covers |
 |-------|----------------|
-| [README first](docs/README.md) | Results, the kit, apply order, settings that can bite, what still fails |
+| [README first](docs/README.md) | Results, the kit, apply order, settings that can bite, [admin login troubleshooting](docs/README.md#troubleshooting-signed-in-as-admin-but-not-elevated), what still fails |
 | [Script reference](docs/script-reference.md) | Every file explained setting by setting |
 | [Part 3 and Part 4 guide](docs/part4-guide.md) | Part 3 gotchas, the Part 4 add-on, what the optional file changes |
 | [Backup and rollback guide](docs/backup-rollback-guide.md) | Restore points, backups, and how to undo each stage |
@@ -61,6 +61,8 @@ steps for each stage.
 - **`.reg` import needs the header on line one.** Comments above
   `Windows Registry Editor Version 5.00` cause an import error.
 - **Standalone PCs cannot pass domain checks.** The domain-member and LAPS checks do not apply.
+- **An administrator session can still be unelevated.** `whoami` showing the admin account does not
+  mean the process holds an elevated token; see the [admin login troubleshooting](docs/README.md#troubleshooting-signed-in-as-admin-but-not-elevated).
 
 ## Settings that can bite
 
@@ -71,7 +73,7 @@ part 4 file, because it overrides one value the main file also writes.
 | Setting | Effect |
 |---------|--------|
 | `NoConnectedUser=3` | Blocks Microsoft account sign-in |
-| `ConsentPromptBehaviorUser=0` | Standard users cannot elevate at all; Windows shows "This app has been blocked by your administrator" with no password prompt. Recovery does not need Safe Mode: `runas /user:LocalAdmf3w0t cmd` from the same desktop works, because the built-in account gets a full token by default. Safe Mode is the fallback if the account is disabled |
+| `ConsentPromptBehaviorUser=0` | Standard users cannot elevate at all; Windows shows "This app has been blocked by your administrator" with no password prompt. Setting the value to `1` or `3` makes right-click **Run as administrator** prompt for credentials again. The full value table is in [UAC prompt behaviour](docs/README.md#what-the-uac-prompt-settings-actually-do) |
 | `DisableFileSyncNGSC=1` | Turns off OneDrive file sync |
 | `LmCompatibilityLevel=5` | Older NAS drives and printers may fail to connect |
 | `DisableDomainCreds=1` | Windows stops saving network passwords |

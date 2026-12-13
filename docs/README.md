@@ -67,7 +67,7 @@ the [Part 3 and Part 4 guide](part4-guide.md).
 | Setting | Effect |
 |---------|--------|
 | `NoConnectedUser=3` | Blocks Microsoft account sign-in. Check with `Get-LocalUser \| Select Name, PrincipalSource` first. |
-| `ConsentPromptBehaviorUser=0` (optional file) | Standard users cannot elevate at all; relies on Secondary Logon (`seclogon`) staying enabled |
+| `ConsentPromptBehaviorUser=0` (optional file) | Standard users cannot elevate at all; Windows shows "This app has been blocked by your administrator" with no password prompt. See [UAC prompt behaviour](#what-the-uac-prompt-settings-actually-do) for the values and the recovery path |
 | `DisableFileSyncNGSC=1` | Turns off OneDrive file sync |
 | `LmCompatibilityLevel=5` | Older NAS drives and printers may fail to connect |
 | `DisableDomainCreds=1` | Windows stops saving network passwords |
@@ -77,6 +77,125 @@ the [Part 3 and Part 4 guide](part4-guide.md).
 | Feature updates deferred 180 days (optional file) | Major Windows updates delayed |
 | Kerberos RC4 dropped (optional file) | Sets `SupportedEncryptionTypes` to `0x7ffffff8`. RC4-only NAS boxes, printers and Kerberos appliances stop authenticating |
 | Password policy (length 14, history 24, lockout 5) | Affects every user at next sign-in |
+
+## Troubleshooting: signed in as admin but not elevated
+
+A common report after the renames: you sign in — or use `runas` — as `LocalAdmf3w0t`, `whoami`
+shows that account, `whoami /groups` lists `BUILTIN\Administrators`, and yet every privileged
+command still returns **Access is denied**.
+
+This is not a broken account and the rename is not at fault. The account is an administrator; the
+**session is running with a filtered token**. Windows UAC hands an administrator two tokens: a
+full one used when you elevate, and a medium-integrity one used for normal work. `whoami` reports
+the account's group membership, which is identical either way. Membership is not elevation.
+
+### Confirm the cause
+
+```powershell
+whoami /groups | findstr /i "Administrators Label"
+```
+
+On a filtered token you will see:
+
+- `BUILTIN\Administrators` marked **Group used for deny only**
+- `Mandatory Label\Medium Mandatory Level` instead of **High**
+
+A second check, where the privileged tokens read `Disabled` rather than `Enabled`:
+
+```powershell
+whoami /priv | findstr /i "SeDebugPrivilege SeTakeOwnership"
+```
+
+Then confirm the policy responsible:
+
+```powershell
+reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" /v FilterAdministratorToken
+```
+
+`0x1` means the built-in Administrator account runs in Admin Approval Mode, so a `runas` logon as
+that account deliberately produces a medium-integrity token. That is the intent of the policy, not
+a side effect of hardening the machine.
+
+### The two ways to get an elevated session
+
+| Method | Result | Notes |
+|-----------|--------|-------|
+| Right-click **Run as administrator** | Full token, High integrity | Works because UAC performs the consent step. Requires `ConsentPromptBehaviorUser` to be `1` or `3` for a standard user to receive the credential prompt |
+| `runas /user:LocalAdmf3w0t powershell` | Filtered medium token while `FilterAdministratorToken=1` | Only gives an elevated shell when that policy is `0`. Also needs Secondary Logon (`seclogon`) enabled |
+
+Recommended: right-click, enter the administrator credentials, then run the scripts in that one
+window. Elevation belongs to a process, not to a session, so a `runas` window cannot be promoted
+after the fact — and each new window needs its own prompt.
+
+```powershell
+# inside the elevated window — verify before running anything
+whoami /groups | findstr /i "Label"     # expect High Mandatory Level
+cd <repo folder>
+.\finish-hardening.ps1
+.\part4-extras.ps1
+gpupdate /force
+```
+
+### What the UAC prompt settings actually do
+
+Two values under `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System` control what
+you see when elevation is requested. They are often confused with each other.
+
+`ConsentPromptBehaviorAdmin` decides how an **administrator** is asked to approve elevation:
+
+| Value | Behaviour |
+|-------|-----------|
+| `0` | Elevate without prompting (silent) |
+| `1` | Prompt for credentials on the secure desktop |
+| `2` | Prompt for consent on the secure desktop |
+| `3` | Prompt for credentials |
+| `4` | Prompt for consent |
+| `5` | Prompt for consent for non-Windows binaries (default) |
+
+`ConsentPromptBehaviorUser` decides what happens when a **standard user** asks for elevation:
+
+| Value | Behaviour |
+|-------|-----------|
+| `0` | Automatically deny the request — the app is blocked, no prompt |
+| `1` | Prompt for an administrator's credentials on the secure desktop |
+| `3` | Prompt for credentials (default) |
+
+The optional part 4 file sets `ConsentPromptBehaviorUser=0`. The consequence is exact: a standard
+user who right-clicks **Run as administrator** gets "This app has been blocked by your
+administrator" and no way to type a password. Nothing appears to fail; the prompt simply never
+arrives.
+
+To restore it, set the value to `1` or `3`. `1` is stricter than the factory default, because it
+forces the prompt onto the secure desktop:
+
+```powershell
+reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" /v ConsentPromptBehaviorUser /t REG_DWORD /d 1 /f
+```
+
+No reboot is needed — the change takes effect on the next elevation attempt. Standard-user
+accounts can then right-click **Run as administrator** and receive the credential prompt.
+
+A few behaviours that follow from these values rather than from a fault:
+
+- The secure desktop dims the screen and ignores synthetic input. Scripted tools that try to click
+  the prompt will fail; that is the protection working.
+- `0` for the administrator value is not recommended on a shared machine, because elevation then
+  happens with no confirmation at all.
+- If the prompt appears but the password is rejected, the cause is the credential, not the policy —
+  check the account with `net user LocalAdmf3w0t` and confirm it is enabled.
+
+### Do not "fix" it by disabling the filter
+
+Setting `FilterAdministratorToken` to `0` makes every process for that account start elevated with
+no prompt. It removes the annoyance and removes a core part of what this kit is trying to achieve,
+so leave it at `1`. Likewise, avoid `runas /savecred`, which stores the administrator password in
+Credential Manager.
+
+A separate failure looks similar but has a different cause: if `runas` refuses to start at all
+with error 1058, Secondary Logon (`seclogon`) has been disabled — a CIS item applied by
+`services-audit.ps1`. Right-click elevation still works, because it uses UAC rather than
+`seclogon`. Re-enable the service with `Set-Service -Name seclogon -StartupType Manual` only if you
+want the `runas` route back.
 
 ## What still fails (50 checks)
 
