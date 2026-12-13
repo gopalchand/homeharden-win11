@@ -37,6 +37,7 @@ Start with the README-first guide, then use the reference and rollback guides as
 | Guide | What it covers |
 |-------|----------------|
 | [README first](docs/README.md) | Results, the kit, apply order, settings that can bite, [admin login troubleshooting](docs/README.md#troubleshooting-signed-in-as-admin-but-not-elevated), what still fails |
+| [FAQ](FAQ.md) | Structure, AI-assisted development, what Wazuh is, scoring, safety and licensing questions |
 | [Script reference](docs/script-reference.md) | Every file explained setting by setting |
 | [Part 3 and Part 4 guide](docs/part4-guide.md) | Part 3 gotchas, the Part 4 add-on, what the optional file changes |
 | [Backup and rollback guide](docs/backup-rollback-guide.md) | Restore points, backups, and how to undo each stage |
