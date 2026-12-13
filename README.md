@@ -11,21 +11,35 @@ Policy editor, so every setting is applied through `.reg` files and PowerShell i
 
 | Stage | Passed | Failed | Score |
 |-------|--------|--------|-------|
-| Home-specific SCA policy | - | 315 | - |
+| Original scan (Enterprise CIS policy) | 128 | 346 | 27% |
+| Home-specific SCA policy | 124 | 315 | 28% |
 | After parts 1-3 and both scripts | 213 | 226 | 48% |
 | After part 4 | 389 | 50 | 88% |
 
-43 checks are not applicable. Scan date: 12 Dec 2026.
+43 checks are not applicable (up from 8 in the original scan). Scan date: 12 Dec 2026.
+
+## Documentation
+
+Start with the README-first guide, then use the reference and rollback guides as needed.
+
+| Guide | What it covers |
+|-------|----------------|
+| [README first](docs/README.md) | Results, the kit, apply order, settings that can bite, what still fails |
+| [Script reference](docs/script-reference.md) | Every file explained setting by setting |
+| [Part 3 and Part 4 guide](docs/part4-guide.md) | Part 3 gotchas, the Part 4 add-on, what the optional file changes |
+| [Backup and rollback guide](docs/backup-rollback-guide.md) | Restore points, backups, and how to undo each stage |
+| [Policy instructions](policy/README.md) | How to obtain the YML and generate the Home policy |
 
 ## Repository layout
 
 | Directory | Contents |
 |-----------|----------|
-| `reg/` | Registry files for parts 1 to 4 (to be added) |
-| `scripts/` | PowerShell scripts: hardening, services, audit policy, backup (to be added) |
-| `rollback/` | One rollback file per apply stage (to be added) |
-| `policy/` | The Wazuh SCA policy, under its own GPL-2.0 licence (to be added) |
-| `docs/` | Guides and notes (to be added) |
+| `reg/` | Registry files for parts 1 to 4 |
+| `scripts/` | PowerShell scripts: hardening, services, audit policy, backup |
+| `rollback/` | One rollback file per apply stage |
+| `policy/` | The Wazuh SCA policy instructions, under GPL-2.0 |
+| `tools/` | Script to generate the Home policy from the Wazuh copy |
+| `docs/` | Guides and notes |
 
 ## Suggested order
 
@@ -34,6 +48,9 @@ Policy editor, so every setting is applied through `.reg` files and PowerShell i
 3. Run `finish-hardening.ps1`, `services-audit.ps1` and `part4-extras.ps1`.
 4. Reboot, then restart the Wazuh agent to re-scan.
 5. Check that you can still sign in and elevate before you rely on the changes.
+
+See the [backup and rollback guide](docs/backup-rollback-guide.md) for the full sequence and the undo
+steps for each stage.
 
 ## Lessons learned
 
@@ -68,7 +85,7 @@ unresolved: administrator rename and the news/widgets settings.
 
 Every apply file has a matching rollback. Rollback files delete values; they do not restore
 your previous values. For an exact restore, use the `reg export` backups from the backup script
-and a System Restore point.
+and a System Restore point. See the [backup and rollback guide](docs/backup-rollback-guide.md).
 
 ## Licensing
 
@@ -86,7 +103,8 @@ redistributing that text.
 
 Parts of this project (registry files, PowerShell scripts and documentation) were drafted with
 the help of [Perplexity](https://www.perplexity.ai/), an AI assistant, and reviewed and tested
-by the author on a Windows 11 Home PC. A second AI model was used to review the kit.
+by the author on a Windows 11 Home PC. All settings were reviewed and tested by the author. Use
+at your own risk.
 
 ## Disclaimer
 
