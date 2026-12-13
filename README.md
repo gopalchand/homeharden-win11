@@ -14,9 +14,14 @@ setting is applied through `.reg` files and PowerShell instead.
 | Original scan (Enterprise CIS policy) | 128 | 346 | 27% |
 | Home-specific SCA policy | 124 | 315 | 28% |
 | After parts 1-3 and both scripts | 213 | 226 | 48% |
-| After part 4 | 389 | 50 | 88% |
+| After part 4 | 388 | 51 | 88% |
+| With the elevation lockdown imported | 389 | 50 | 88% |
 
-43 checks are not applicable (up from 8 in the original scan). Scan date: 12 Dec 2026.
+43 checks are not applicable (up from 8 in the original scan). Scan date: 13 Dec 2026.
+
+The last two rows differ by a single check. `ConsentPromptBehaviorUser=0` passes one more check
+but leaves a standard user with no way to elevate, which is why it now lives in its own file
+(`cis-windows11-home-elevation-lockdown.reg`) rather than in the optional bundle.
 
 ## Documentation
 
@@ -63,6 +68,9 @@ steps for each stage.
 - **Standalone PCs cannot pass domain checks.** The domain-member and LAPS checks do not apply.
 - **An administrator session can still be unelevated.** `whoami` showing the admin account does not
   mean the process holds an elevated token; see the [admin login troubleshooting](docs/README.md#troubleshooting-signed-in-as-admin-but-not-elevated).
+- **A stricter UAC value costs one check.** `ConsentPromptBehaviorUser=1` keeps the standard-user
+  credential prompt working but fails the check that wants elevation denied. That one check is now
+  the entire difference between the optional lockdown file and the default setup.
 
 ## Settings that can bite
 
@@ -73,7 +81,7 @@ part 4 file, because it overrides one value the main file also writes.
 | Setting | Effect |
 |---------|--------|
 | `NoConnectedUser=3` | Blocks Microsoft account sign-in |
-| `ConsentPromptBehaviorUser=0` | Standard users cannot elevate at all; Windows shows "This app has been blocked by your administrator" with no password prompt. Setting the value to `1` or `3` makes right-click **Run as administrator** prompt for credentials again. The full value table is in [UAC prompt behaviour](docs/README.md#what-the-uac-prompt-settings-actually-do) |
+| `ConsentPromptBehaviorUser=0` (*elevation lockdown file*) | Standard users cannot elevate at all; Windows shows "This app has been blocked by your administrator" with no password prompt. In its own file because it removes the ordinary way back in. Undo with `rollback/rollback-elevation-lockdown.reg`; details in [UAC prompt behaviour](docs/README.md#what-the-uac-prompt-settings-actually-do) |
 | `DisableFileSyncNGSC=1` | Turns off OneDrive file sync |
 | `LmCompatibilityLevel=5` | Older NAS drives and printers may fail to connect |
 | `DisableDomainCreds=1` | Windows stops saving network passwords |
@@ -86,12 +94,13 @@ part 4 file, because it overrides one value the main file also writes.
 | Defender ASR rules and Network Protection (*optional file*) | Can block legitimate apps or sites; inactive while real-time protection is off |
 | Kerberos RC4 dropped (*optional file*) | The optional file sets `0x7FFFFFF8` instead of `0x7FFFFFFC`. Devices that only speak RC4-HMAC — older NAS boxes, some printers and Kerberos appliances — stop authenticating |
 
-## What still fails (50 checks)
+## What still fails (51 checks)
 
 Left out on purpose: BitLocker policies (18), LAPS (7), domain-member checks (7),
 virtualization-based security (6), Microsoft Store removal (4), services not installed (2),
-and three others (IPv6, Thunderbolt block, Microsoft-account block). Three further checks are
-unresolved: administrator rename and the news/widgets settings.
+and three others (IPv6, Thunderbolt block, Microsoft-account block). A further check, the
+standard-user elevation prompt, fails unless you import the separate lockdown file. Three
+checks are unresolved: administrator rename and the news/widgets settings.
 
 ## Rolling back
 

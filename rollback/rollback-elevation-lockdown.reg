@@ -1,0 +1,7 @@
+Windows Registry Editor Version 5.00
+
+; Rolls back the optional elevation lockdown by restoring the standard-user prompt.
+; Value 1 keeps the credential prompt on the secure desktop (3 is the Windows default).
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System]
+"ConsentPromptBehaviorUser"=dword:00000001

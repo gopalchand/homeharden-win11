@@ -3,9 +3,8 @@ Windows Registry Editor Version 5.00
 ; CIS Windows 11 Home - PART 4 OPTIONAL (changes that affect functionality - read the notes first)
 ; Import elevated only if you accept the impact: reg import cis-windows11-home-part4-optional.reg
 ; Import this file AFTER the main part 4 file, or the main file rewrites the Kerberos value below.
-
-[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Policies\System]
-"ConsentPromptBehaviorUser"=dword:00000000
+; The UAC elevation lockdown was moved out of this file. Use cis-windows11-home-elevation-lockdown.reg
+; if you actually want to remove standard-user elevation.
 
 ; Drops RC4-HMAC from the allowed Kerberos encryption types.
 ; The main part 4 file sets 7ffffffc (RC4 allowed); this overrides it with 7ffffff8.

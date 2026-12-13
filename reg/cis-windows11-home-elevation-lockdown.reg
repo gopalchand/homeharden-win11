@@ -1,0 +1,29 @@
+Windows Registry Editor Version 5.00
+
+; CIS Windows 11 Home - OPTIONAL ELEVATION LOCKDOWN
+; READ THIS BEFORE IMPORTING: reg import cis-windows11-home-elevation-lockdown.reg
+;
+; This file does one thing: it sets ConsentPromptBehaviorUser=0, which makes Windows
+; automatically deny every elevation request from a standard user. There is no password
+; prompt and no consent prompt - right-clicking "Run as administrator" returns
+; "This app has been blocked by your administrator" and the app never starts.
+;
+; It is separated from the main optional file because it removes your ordinary way back in.
+; Import it only on a machine where the administrator account is known to work, where you
+; can still log on as that account, and where you have tested the recovery route below.
+;
+; Recovery, without Safe Mode: sign in as the administrator, or start an elevated shell
+; from the standard desktop with:
+;   runas /user:LocalAdmf3w0t cmd
+; That only produces an elevated token while FilterAdministratorToken=0. This kit sets it to 1,
+; so use right-click "Run as administrator" and the credential prompt instead. If the prompt is
+; blocked, boot into Safe Mode and set the value back to 1.
+;
+; Undo: reg import rollback/rollback-elevation-lockdown.reg
+;       or: reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" /v ConsentPromptBehaviorUser /t REG_DWORD /d 1 /f
+;
+; It scores one extra check. That is the only benefit, and it costs standard users all
+; ability to elevate.
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System]
+"ConsentPromptBehaviorUser"=dword:00000000

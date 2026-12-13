@@ -17,9 +17,14 @@ Note that this is a personal Home-edition baseline, not an official CIS product.
 | Original scan (Enterprise CIS policy) | 128 | 346 | 27%|
 | Home-specific SCA policy | 124 | 315 | 28% |
 | After parts 1-3 and both scripts | 213 | 226 | 48% |
-| After part 4 | 389 | 50 | 88% |
+| After part 4 | 388 | 51 | 88% |
+| With the elevation lockdown imported | 389 | 50 | 88% |
 
-43 checks are not applicable (up from 8 in the original scan). Scan date: Dec 12, 2026.
+43 checks are not applicable (up from 8 in the original scan). Scan date: Dec 13, 2026.
+
+The last two rows differ by one check. `ConsentPromptBehaviorUser=0` passes one more check but
+leaves a standard user unable to elevate, so it now lives in its own file rather than in the
+optional bundle.
 
 ## The kit
 
@@ -30,6 +35,7 @@ Note that this is a personal Home-edition baseline, not an official CIS product.
 | `cis-windows11-home-part3.reg` | Part 3: LSA/NTLM, TCP/IP, Winlogon, event logs |
 | `cis-windows11-home-part4.reg` | Part 4: corrected registry paths for the remaining failed checks |
 | `cis-windows11-home-part4-optional.reg` | Part 4 settings that change behaviour (printing, RDP, camera, sleep) |
+| `cis-windows11-home-elevation-lockdown.reg` | Optional: blocks standard-user elevation entirely. Read the warning inside first |
 | `finish-hardening.ps1` | Password policy, SMBv1 removal, Guest account |
 | `services-audit.ps1` | Disables CIS-flagged services, sets audit policy |
 | `part4-extras.ps1` | Defender real-time protection check, optional account renames |
@@ -47,6 +53,10 @@ If you want the optional settings, import `cis-windows11-home-part4-optional.reg
 part 4 file. Both write the Kerberos `SupportedEncryptionTypes` value and the last import wins, so
 the other order quietly restores RC4.
 
+`cis-windows11-home-elevation-lockdown.reg` is not part of that bundle. It is a one-value file that
+locks standard users out of elevation, so import it only when you have read the header and tested
+the recovery route. Undo with `rollback/rollback-elevation-lockdown.reg`.
+
 Before rebooting, check that you can still sign in and elevate. The commands are in section 1 of
 the [Part 3 and Part 4 guide](part4-guide.md).
 
@@ -61,13 +71,16 @@ the [Part 3 and Part 4 guide](part4-guide.md).
   `Windows Registry Editor Version 5.00` cause "you can only import binary registry files".
 - **Standalone PCs can't pass domain checks.** The domain-member checks (2.3.6.x, 18.6.14.1)
   don't apply on a standalone machine.
+- **A stricter UAC value costs one check.** `ConsentPromptBehaviorUser=1` keeps the standard-user
+  credential prompt working but fails the check that wants elevation denied. That check is now the
+  entire difference between the lockdown file and the default setup.
 
 ## Settings that can bite
 
 | Setting | Effect |
 |---------|--------|
 | `NoConnectedUser=3` | Blocks Microsoft account sign-in. Check with `Get-LocalUser \| Select Name, PrincipalSource` first. |
-| `ConsentPromptBehaviorUser=0` (optional file) | Standard users cannot elevate at all; Windows shows "This app has been blocked by your administrator" with no password prompt. See [UAC prompt behaviour](#what-the-uac-prompt-settings-actually-do) for the values and the recovery path |
+| `ConsentPromptBehaviorUser=0` (*elevation lockdown file*) | Standard users cannot elevate at all; Windows shows "This app has been blocked by your administrator" with no password prompt. In its own file because it removes the ordinary way back in. See [UAC prompt behaviour](#what-the-uac-prompt-settings-actually-do) |
 | `DisableFileSyncNGSC=1` | Turns off OneDrive file sync |
 | `LmCompatibilityLevel=5` | Older NAS drives and printers may fail to connect |
 | `DisableDomainCreds=1` | Windows stops saving network passwords |
@@ -160,20 +173,20 @@ you see when elevation is requested. They are often confused with each other.
 | `1` | Prompt for an administrator's credentials on the secure desktop |
 | `3` | Prompt for credentials (default) |
 
-The optional part 4 file sets `ConsentPromptBehaviorUser=0`. The consequence is exact: a standard
-user who right-clicks **Run as administrator** gets "This app has been blocked by your
+Only the separate lockdown file sets `ConsentPromptBehaviorUser=0`. The consequence is exact: a
+standard user who right-clicks **Run as administrator** gets "This app has been blocked by your
 administrator" and no way to type a password. Nothing appears to fail; the prompt simply never
-arrives.
+arrives. The main and optional part 4 files leave this value alone.
 
-To restore it, set the value to `1` or `3`. `1` is stricter than the factory default, because it
-forces the prompt onto the secure desktop:
+To restore the prompt, import `rollback/rollback-elevation-lockdown.reg`, or run:
 
 ```powershell
 reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" /v ConsentPromptBehaviorUser /t REG_DWORD /d 1 /f
 ```
 
-No reboot is needed — the change takes effect on the next elevation attempt. Standard-user
-accounts can then right-click **Run as administrator** and receive the credential prompt.
+That sets `1`, which is stricter than the factory default of `3` because it forces the prompt
+onto the secure desktop. No reboot is needed — the change takes effect on the next elevation
+attempt.
 
 A few behaviours that follow from these values rather than from a fault:
 
@@ -197,7 +210,7 @@ with error 1058, Secondary Logon (`seclogon`) has been disabled — a CIS item a
 `seclogon`. Re-enable the service with `Set-Service -Name seclogon -StartupType Manual` only if you
 want the `runas` route back.
 
-## What still fails (50 checks)
+## What still fails (51 checks)
 
 These are left out on purpose:
 
@@ -210,6 +223,7 @@ These are left out on purpose:
 | Microsoft Store removal | 4 |
 | Services not installed | 2 |
 | IPv6 disable, Thunderbolt block, block Microsoft accounts | 3 |
+| Standard-user elevation prompt (passed only if you import the lockdown file) | 1 |
 | Unresolved (account rename, news/widgets) | 3 |
 
 ## Rolling back
