@@ -53,11 +53,17 @@ sudo chown wazuh:wazuh /var/ossec/etc/shared/default/windows-home-11.yml
 sudo chmod 660 /var/ossec/etc/shared/default/windows-home-11.yml
 ```
 
-Confirm the YAML parses before you load it:
+Confirm the YAML parses before you load it. Use ruamel.yaml, the same parser the
+rebrand script uses, so the check matches how the file is actually written:
 
 ```
-python -c "import yaml,sys; yaml.safe_load(open(sys.argv[1]))" windows-home-11.yml && echo "YAML OK"
+python -c "from ruamel.yaml import YAML; YAML(typ='safe').load(open('windows-home-11.yml',encoding='utf-8'))" && echo "YAML OK"
 ```
+
+Avoid validating with PyYAML's `safe_load`. It accepts only a single document and
+will raise on files that are otherwise fine for Wazuh. The `encoding='utf-8'`
+matters on Windows, where Python may otherwise open the file with the ANSI code
+page.
 
 Then import it as a custom SCA policy in the dashboard or manager and run a scan.
 
