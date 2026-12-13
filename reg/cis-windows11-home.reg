@@ -69,10 +69,6 @@ Windows Registry Editor Version 5.00
 "EnableSmartScreen"=dword:00000001
 "ShellSmartScreenLevel"="Warn"
 
-; Windows Script Host
-[HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Script Host\Settings]
-"Enabled"=dword:00000000
-
 ; Telemetry
 [HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\DataCollection]
 "AllowTelemetry"=dword:00000001
@@ -87,9 +83,3 @@ Windows Registry Editor Version 5.00
 "RestrictAnonymousSAM"=dword:00000001
 "NoLMHash"=dword:00000001
 "LimitBlankPasswordUse"=dword:00000001
-
-; Screen saver (current user)
-[HKEY_CURRENT_USER\SOFTWARE\Policies\Microsoft\Windows\Control Panel\Desktop]
-"ScreenSaveActive"="1"
-"ScreenSaverIsSecure"="1"
-"ScreenSaveTimeOut"="900"

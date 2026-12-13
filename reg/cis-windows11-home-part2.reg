@@ -5,7 +5,6 @@ Windows Registry Editor Version 5.00
 
 [HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\CloudContent]
 "DisableWindowsConsumerFeatures"=dword:00000001
-"DisableSoftLanding"=dword:00000001
 
 [HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Windows Search]
 "AllowCortana"=dword:00000000
@@ -30,7 +29,4 @@ Windows Registry Editor Version 5.00
 "DisableSettingSyncUserOverride"=dword:00000001
 
 [HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System]
-"ScreenSaveActive"="1"
-"ScreenSaverIsSecure"="1"
-"ScreenSaveTimeOut"="900"
 "DontDisplayLastUserName"=dword:00000001

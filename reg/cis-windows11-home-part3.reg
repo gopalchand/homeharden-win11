@@ -19,9 +19,6 @@ Windows Registry Editor Version 5.00
 "NTLMMinServerSec"=dword:20080000
 "allownullsessionfallback"=dword:00000000
 
-[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Lsa\Kerberos\Parameters]
-"SupportedEncryptionTypes"=dword:7ffffff8
-
 [HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Lsa\pku2u]
 "AllowOnlineID"=dword:00000000
 
