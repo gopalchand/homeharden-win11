@@ -4,7 +4,7 @@ Registry and PowerShell hardening for **Windows 11 Home (standalone)**, scored w
 Wazuh SCA policy (`windows-home-11.yml`, policy ID `win11_home`). Windows 11 Home has no Group
 Policy editor, so every setting is applied through `.reg` files and PowerShell instead.
 
-> Based on the CIS Benchmarks. This is a personal baseline, not an official CIS product, and is
+> Based on the CIS Benchmarks®. This is a personal baseline, not an official CIS product, and is
 > not affiliated with or endorsed by CIS or Wazuh.
 
 ## Results
@@ -105,6 +105,13 @@ Parts of this project (registry files, PowerShell scripts and documentation) wer
 the help of [Perplexity](https://www.perplexity.ai/), an AI assistant, and reviewed and tested
 by the author on a Windows 11 Home PC. All settings were reviewed and tested by the author. Use
 at your own risk.
+
+## Trademarks
+
+CIS Benchmarks® is a registered trademark of the Center for Internet Security, Inc.
+Microsoft and Windows are trademarks of the Microsoft group of companies.
+Wazuh is a trademark of Wazuh, Inc. This project is not affiliated with, endorsed by, or
+sponsored by any of these organisations.
 
 ## Disclaimer
 
