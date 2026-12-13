@@ -1,6 +1,8 @@
 <#
   services-audit.ps1
   Disables CIS-flagged services (Start = 4) and sets audit policy.
+  Takes a service snapshot before changing anything, so it is reversible
+  even if backup-before-part3.ps1 was never run.
   Run elevated. READ the warnings - some services break printing/file sharing/RDP.
 #>
 
@@ -8,21 +10,43 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
     Write-Error "Run as Administrator."; exit 1
 }
 
-$safeDisable = @(
-    'BTAGService','bthserv','MapsBroker','lfsvc','lltdsvc','MSiSCSI',
-    'PNRPsvc','p2psvc','p2pimsvc','PNRPAutoReg','wercplsupport','RasAuto',
-    'SessionEnv','UmRdpService','RpcLocator','RemoteRegistry','RemoteAccess',
-    'SSDPSRV','upnphost','WerSvc','Wecsvc','icssvc','WpnService',
-    'PushToInstall','WinRM','XboxGipSvc','XblAuthManager','XblGameSave','XboxNetApiSvc','Browser'
-)
-Write-Host "== Disabling CIS-flagged services ==" -ForegroundColor Cyan
+# Shared list: edit scripts/services-cis-list.ps1, not a copy here.
+$listFile = Join-Path $PSScriptRoot 'services-cis-list.ps1'
+if (-not (Test-Path $listFile)) {
+    Write-Error "services-cis-list.ps1 not found next to this script. Keep the repo layout intact."
+    exit 1
+}
+. $listFile
+
+$bk = "C:\backup\part3"
+New-Item -ItemType Directory -Force -Path $bk | Out-Null
+
+Write-Host "== Snapshotting current service state ==" -ForegroundColor Cyan
+$stamp    = Get-Date -Format 'yyyyMMdd-HHmmss'
+$snapshot = Join-Path $bk "services-before-$stamp.csv"
+Get-Service | Select-Object Name, Status, StartType |
+    Export-Csv $snapshot -NoTypeInformation
+Write-Host "  Saved to $snapshot"
+
+$legacy = Join-Path $bk "services-before.csv"
+if (-not (Test-Path $legacy)) {
+    Copy-Item $snapshot $legacy
+    Write-Host "  Also wrote $legacy (rollback compatibility)"
+} else {
+    Write-Host "  $legacy already present; left as-is"
+}
+
+Write-Host "`n== Disabling CIS-flagged services ==" -ForegroundColor Cyan
+$changed = 0
 foreach ($s in $safeDisable) {
     try {
         Stop-Service -Name $s -Force -ErrorAction SilentlyContinue
         Set-Service -Name $s -StartupType Disabled -ErrorAction Stop
         Write-Host "  Disabled: $s"
+        $changed++
     } catch { Write-Warning "  Skipped $s : $_" }
 }
+Write-Host "  $changed of $($safeDisable.Count) services disabled."
 
 Write-Host "`n== WARNING: these break functionality - only disable if you accept it ==" -ForegroundColor Yellow
 Write-Host "  Spooler (printing), LanmanServer (file sharing), TermService (RDP)"
