@@ -55,6 +55,48 @@ Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Syste
 A reboot makes these problems harder to see, because a broken sign-in or elevation path only
 shows itself at the logon screen.
 
+### If elevation stops working
+
+`ConsentPromptBehaviorUser=0` in the optional file sets the elevation prompt for standard users
+to *automatically deny*. A standard user who right-clicks and chooses **Run as administrator**
+gets no credential prompt, only a dialog saying the app was blocked by the administrator. Software
+still runs normally under the standard account; only elevation is closed.
+
+If that leaves you with no way to elevate, the way back in is the built-in Administrator account.
+Renaming it does not change its identity, so Safe Mode still unlocks it, even when the account is
+disabled:
+
+1. Hold **Shift** while choosing **Restart**.
+2. Choose **Troubleshoot -> Advanced options -> Startup Settings -> Restart**.
+3. Press **4** (Safe Mode) or **5** (Safe Mode with Networking).
+4. Sign in with the built-in account's current name, such as `LocalAdmf3w0t`.
+
+Safe Mode only bypasses the disabled state when no other enabled local administrator exists. If
+the login is refused, another admin account is enabled and should be used instead, or restore the
+System Restore point taken before the optional import.
+
+Once signed in:
+
+```powershell
+# Re-enable the account permanently
+net user LocalAdmf3w0t /active:yes
+
+# Restore the credential prompt for standard users
+reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" /v ConsentPromptBehaviorUser /t REG_DWORD /d 1 /f
+```
+
+Setting `ConsentPromptBehaviorUser` back to `1` costs one passing check. Leaving it at `0` keeps
+the stricter posture, but you must then sign in as the administrator account whenever you need
+elevation.
+
+If no password is set on the built-in account, set one before leaving Safe Mode:
+
+```powershell
+net user LocalAdmf3w0t *
+```
+
+BitLocker, if enabled, requires the recovery key to reach any of these screens.
+
 ---
 
 ## 2. Part 3 values with a user-visible effect
@@ -159,7 +201,7 @@ Effects worth knowing:
 | Change | Effect |
 |--------|--------|
 | Print Spooler, Remote Desktop (TermService), Server (LanmanServer) disabled | No printing, no incoming RDP, no file sharing |
-| `ConsentPromptBehaviorUser=0` | **Standard users cannot elevate with credentials** |
+| `ConsentPromptBehaviorUser=0` | **Standard users cannot elevate with credentials**; Windows shows "This app has been blocked by your administrator" with no password prompt |
 | Camera disabled | **Webcams stop working in apps** |
 | Location off | Location services disabled |
 | App Installer disabled, non-admin app installs blocked | MSIX installs and Store app installs by standard users blocked |
@@ -175,6 +217,9 @@ With `ConsentPromptBehaviorUser=0`, standard users get no consent prompt at all;
 administrator credentials to elevate. That path depends on the Secondary Logon service
 (`seclogon`), which `services-audit.ps1` leaves running on purpose. Do not disable Secondary
 Logon afterwards, or standard users lose the ability to supply alternate credentials.
+
+If elevation is already closed off on your machine, see "If elevation stops working" in section 1
+for the Safe Mode route back in.
 
 ---
 
