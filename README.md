@@ -70,7 +70,7 @@ section 5 of the [Part 4 guide](docs/part4-guide.md) first.
 | Setting | Effect |
 |---------|--------|
 | `NoConnectedUser=3` | Blocks Microsoft account sign-in |
-| `ConsentPromptBehaviorUser=0` | Standard users cannot elevate at all |
+| `ConsentPromptBehaviorUser=0` | Standard users cannot elevate at all; relies on Secondary Logon (`seclogon`) staying enabled |
 | `DisableFileSyncNGSC=1` | Turns off OneDrive file sync |
 | `LmCompatibilityLevel=5` | Older NAS drives and printers may fail to connect |
 | `DisableDomainCreds=1` | Windows stops saving network passwords |
@@ -91,9 +91,16 @@ unresolved: administrator rename and the news/widgets settings.
 
 ## Rolling back
 
-Every apply file has a matching rollback. Rollback files delete values; they do not restore
-your previous values. For an exact restore, use the `reg export` backups from the backup script
-and a System Restore point. See the [backup and rollback guide](docs/backup-rollback-guide.md).
+Rollback files delete the values the forward files added; they do not restore whatever was there
+before. Pick the mechanism that matches what you need:
+
+| Mechanism | What it does | When to use |
+|-----------|--------------|-------------|
+| Rollback `.reg` / `.ps1` files | Deletes the values the stage added, restoring absence-of-value behaviour | Clean slate; prior customisations do not matter |
+| `reg export` backups in `C:\backup\` | Restores every value that existed before the stage ran | You want the exact prior configuration back |
+| System Restore point | Reverts registry and system files to a point in time | Last resort, broadest scope |
+
+See the [backup and rollback guide](docs/backup-rollback-guide.md) for the full sequence.
 
 ## Licensing
 
