@@ -43,6 +43,10 @@ Note that this is a personal Home-edition baseline, not an official CIS product.
 3. Run `finish-hardening.ps1`, `services-audit.ps1` and `part4-extras.ps1`.
 4. `gpupdate /force`, reboot, then restart the Wazuh agent (`Restart-Service WazuhSvc`) to re-scan.
 
+If you want the optional settings, import `cis-windows11-home-part4-optional.reg` **after** the main
+part 4 file. Both write the Kerberos `SupportedEncryptionTypes` value and the last import wins, so
+the other order quietly restores RC4.
+
 Before rebooting, check that you can still sign in and elevate. The commands are in section 1 of
 the [Part 3 and Part 4 guide](part4-guide.md).
 
@@ -71,6 +75,7 @@ the [Part 3 and Part 4 guide](part4-guide.md).
 | Spooler, RDP, Server disabled (optional file) | No printing, incoming RDP or file sharing |
 | Camera disabled (optional file) | Webcams stop working in apps |
 | Feature updates deferred 180 days (optional file) | Major Windows updates delayed |
+| Kerberos RC4 dropped (optional file) | Sets `SupportedEncryptionTypes` to `0x7ffffff8`. RC4-only NAS boxes, printers and Kerberos appliances stop authenticating |
 | Password policy (length 14, history 24, lockout 5) | Affects every user at next sign-in |
 
 ## What still fails (50 checks)
