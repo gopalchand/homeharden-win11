@@ -5,6 +5,10 @@ Windows Registry Editor Version 5.00
 ; Note: services must be restored from services-before.csv (see restore note).
 
 [HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Lsa]
+"RestrictAnonymous"=-
+"RestrictAnonymousSAM"=-
+"NoLMHash"=-
+"LimitBlankPasswordUse"=-
 "LmCompatibilityLevel"=-
 "DisableDomainCreds"=-
 "EveryoneIncludesAnonymous"=-
@@ -27,6 +31,8 @@ Windows Registry Editor Version 5.00
 "RequireStrongKey"=-
 
 [HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters]
+"NullSessionPipes"=-
+"NullSessionShares"=-
 "AutoDisconnect"=-
 "EnableForcedLogOff"=-
 "SMBServerNameHardeningLevel"=-
@@ -76,6 +82,7 @@ Windows Registry Editor Version 5.00
 "PasswordExpiryWarning"=-
 
 [HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient]
+"EnableMulticast"=-
 "DoHPolicy"=-
 "EnableNetbios"=-
 
@@ -100,3 +107,47 @@ Windows Registry Editor Version 5.00
 [HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\LLTD]
 "EnableLLTDIO"=-
 "EnableRspndr"=-
+
+; ---- Firewall inbound / logging (part 3) ----
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\DomainProfile]
+"DefaultInboundAction"=-
+"DisableNotifications"=-
+"LogDroppedPackets"=-
+"LogSuccessfulConnections"=-
+"LogFileSize"=-
+"LogFilePath"=-
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\StandardProfile]
+"DefaultInboundAction"=-
+"DisableNotifications"=-
+"LogDroppedPackets"=-
+"LogSuccessfulConnections"=-
+"LogFileSize"=-
+"LogFilePath"=-
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\PublicProfile]
+"DefaultInboundAction"=-
+"DisableNotifications"=-
+"LogDroppedPackets"=-
+"LogSuccessfulConnections"=-
+"LogFileSize"=-
+"LogFilePath"=-
+"AllowLocalPolicyMerge"=-
+"AllowLocalIPsecPolicyMerge"=-
+
+; ---- Event log sizes (part 3) ----
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\EventLog\Security]
+"MaxSize"=-
+"Retention"=-
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\EventLog\Application]
+"MaxSize"=-
+"Retention"=-
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\EventLog\Setup]
+"MaxSize"=-
+"Retention"=-
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\EventLog\System]
+"MaxSize"=-
+"Retention"=-
