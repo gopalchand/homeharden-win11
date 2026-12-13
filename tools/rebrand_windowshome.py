@@ -106,7 +106,11 @@ def main():
     kept_gpl = "GNU General Public License" in out_text or "GPL" in out_text
     print(f"Licence header present in output: {kept_gpl}")
     if not kept_gpl:
-        print("  WARNING: no GPL text found in the output file. Check the source header.")
+        kept_gpl = "GNU" in out_text
+        if not kept_gpl:
+            print("  WARNING: no GPL text found in the output file. Check the source header.")
+        else:
+            print("  WARNING: GPL text found, but not the full header. Check the source header.")
 
     print(f"Disabled {len(disabled)} as not-applicable on Home:\n")
     for cid, title in disabled:
