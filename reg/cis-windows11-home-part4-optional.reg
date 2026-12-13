@@ -2,9 +2,16 @@ Windows Registry Editor Version 5.00
 
 ; CIS Windows 11 Home - PART 4 OPTIONAL (changes that affect functionality - read the notes first)
 ; Import elevated only if you accept the impact: reg import cis-windows11-home-part4-optional.reg
+; Import this file AFTER the main part 4 file, or the main file rewrites the Kerberos value below.
 
 [HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Policies\System]
 "ConsentPromptBehaviorUser"=dword:00000000
+
+; Drops RC4-HMAC from the allowed Kerberos encryption types.
+; The main part 4 file sets 7ffffffc (RC4 allowed); this overrides it with 7ffffff8.
+; Devices that only speak RC4 - older NAS boxes, some printers and appliances - stop authenticating.
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Policies\System\Kerberos\Parameters]
+"SupportedEncryptionTypes"=dword:7ffffff8
 
 [HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Spooler]
 "Start"=dword:00000004
@@ -57,7 +64,7 @@ Windows Registry Editor Version 5.00
 "75668C1F-73B5-4CF0-BB93-3ECF5CB7CC84"="1"
 "7674BA52-37EB-4A4F-A9A1-F0F9A1619A2C"="1"
 "92E97FA1-2EDF-4476-BDD6-9DD0B4DDDC7B"="1"
-"9E6C4E1F-7D60-472F-bA1A-A39EF669E4B2"="1"
+"9E6C4E1F-7D60-472F-BA1A-A39EF669E4B2"="1"
 "B2B3F03D-6A65-4F7B-A9C7-1C7EF74A9BA4"="1"
 "BE9BA2D9-53EA-4CDC-84E5-9B1EEEE46550"="1"
 "D3E037E1-3EB8-44C8-A917-57927947596D"="1"
