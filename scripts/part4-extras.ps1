@@ -22,13 +22,36 @@ try {
     Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop
 } catch { Write-Warning "Set-MpPreference failed: $_" }
 Start-Sleep -Seconds 3
-Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled
-Write-Host "If this is still False: another AV owns protection, or turn real-time protection on in Windows Security > Virus & threat protection."
+
+$mp = Get-MpPreference
+$status = Get-MpComputerStatus
+if (-not $mp.DisableRealtimeMonitoring -and $status.RealTimeProtectionEnabled) {
+    Write-Host "  OK      Real-time protection is on." -ForegroundColor Green
+} else {
+    Write-Host "  STILL OFF  DisableRealtimeMonitoring=$($mp.DisableRealtimeMonitoring), RealTimeProtectionEnabled=$($status.RealTimeProtectionEnabled)" -ForegroundColor Red
+    if ($status.IsTamperProtected) {
+        Write-Host "  Tamper Protection is on, which can reject this change. Turn it off temporarily, or enable protection in Windows Security." -ForegroundColor Yellow
+    }
+    Write-Host "  If another AV owns protection, this setting does not apply to Defender at all." -ForegroundColor Yellow
+    Write-Host "  Turn real-time protection on in Windows Security > Virus & threat protection." -ForegroundColor Yellow
+}
 
 if ($RenameAccounts) {
     Write-Host "`n== Renaming built-in accounts ==" -ForegroundColor Cyan
-    try { Rename-LocalUser -Name 'Administrator' -NewName 'LocalAdmf3w0t' -ErrorAction Stop; Write-Host "  Administrator -> LocalAdmf3w0t" } catch { Write-Warning "  Administrator: $_" }
-    try { Rename-LocalUser -Name 'Guest' -NewName 'Visitor06s4d' -ErrorAction Stop; Write-Host "  Guest -> Visitor06s4d" } catch { Write-Warning "  Guest: $_" }
+    $renames = @(
+        @{ Old='Administrator'; New='LocalAdmf3w0t' },
+        @{ Old='Guest';         New='Visitor06s4d' }
+    )
+    foreach ($r in $renames) {
+        try {
+            Rename-LocalUser -Name $r.Old -NewName $r.New -ErrorAction Stop
+        } catch { Write-Warning "  $($r.Old): $_" }
+        if (Get-LocalUser -Name $r.New -ErrorAction SilentlyContinue) {
+            Write-Host "  OK      $($r.Old) -> $($r.New)" -ForegroundColor Green
+        } else {
+            Write-Host "  FAILED  $($r.Old) was not renamed to $($r.New)" -ForegroundColor Red
+        }
+    }
     Write-Host "  Note: any account name containing 'admin' or 'guest' still matches the check."
 }
 

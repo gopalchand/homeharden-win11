@@ -2,6 +2,8 @@
   finish-hardening.ps1
   Completes the CIS Windows 11 Home baseline for settings that CANNOT be
   applied via a .reg file: password/account policy, SMBv1 removal, guest account.
+  Every policy step is checked, and the result is read back from the local
+  security policy rather than assumed.
   Run in an elevated PowerShell on a PILOT machine first.
 #>
 
@@ -11,23 +13,54 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
     exit 1
 }
 
+$failures = New-Object System.Collections.Generic.List[string]
+
+function Set-AccountPolicy {
+    param([string]$Label, [string[]]$Args)
+    net accounts @Args | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host ("  OK      {0}" -f $Label) -ForegroundColor Green
+    } else {
+        Write-Host ("  FAILED  {0} (net accounts exit {1})" -f $Label, $LASTEXITCODE) -ForegroundColor Red
+        $script:failures.Add("Account policy: $Label")
+    }
+}
+
 Write-Host "== 1. Account / password policy ==" -ForegroundColor Cyan
-net accounts /minpwlen:14 /maxpwage:365 /minpwage:1 /uniquepw:24 /lockoutthreshold:5 /lockoutduration:15 /lockoutwindow:15
+Set-AccountPolicy -Label "Minimum password length = 14" -Args '/minpwlen:14'
+Set-AccountPolicy -Label "Maximum password age = 365"   -Args '/maxpwage:365'
+Set-AccountPolicy -Label "Minimum password age = 1"     -Args '/minpwage:1'
+Set-AccountPolicy -Label "Password history = 24"        -Args '/uniquepw:24'
+Set-AccountPolicy -Label "Lockout threshold = 5"        -Args '/lockoutthreshold:5'
+Set-AccountPolicy -Label "Lockout duration = 15"        -Args '/lockoutduration:15'
+Set-AccountPolicy -Label "Lockout window = 15"          -Args '/lockoutwindow:15'
 
 Write-Host "`n== 2. Disable SMBv1 ==" -ForegroundColor Cyan
 $smb1 = Get-WindowsOptionalFeature -Online -FeatureName SMB1Protocol
 if ($smb1.State -ne 'Disabled') {
-    Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol -NoRestart
-    Write-Host "SMBv1 disable staged (reboot required)."
+    Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol -NoRestart | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "SMBv1 disable staged (reboot required)."
+    } else {
+        Write-Host "SMBv1 disable FAILED (exit $LASTEXITCODE)." -ForegroundColor Red
+        $failures.Add("SMBv1 disable")
+    }
 } else {
     Write-Host "SMBv1 already disabled."
 }
 
 Write-Host "`n== 3. Disable Guest account ==" -ForegroundColor Cyan
-net user guest /active:no
+net user guest /active:no | Out-Null
+if ($LASTEXITCODE -eq 0) {
+    Write-Host "  OK      Guest account disabled"
+} else {
+    Write-Host "  FAILED  Guest account (net user exit $LASTEXITCODE)" -ForegroundColor Red
+    $failures.Add("Guest account disable")
+}
 
 Write-Host "`n== 4. Firewall enabled on all profiles ==" -ForegroundColor Cyan
 Set-NetFirewallProfile -Profile Domain,Private,Public -Enabled True
+Write-Host "  Applied."
 
 Write-Host "`n== 5. Defender preferences ==" -ForegroundColor Cyan
 try {
@@ -38,18 +71,81 @@ try {
     Write-Host "Defender preferences applied."
 } catch {
     Write-Warning "Defender preference step failed: $_ (Tamper Protection may block this)"
+    $failures.Add("Defender preferences")
 }
 
 Write-Host "`n== Verification ==" -ForegroundColor Cyan
-Write-Host "--- Password policy ---"
-net accounts
+
+# Password policy is read from the exported security policy, whose key names
+# are language-independent, unlike the text that `net accounts` prints.
+$inf = Join-Path $env:TEMP "fh-secpol.inf"
+secedit /export /cfg $inf /quiet | Out-Null
+$expect = [ordered]@{
+    MinimumPasswordLength = 14
+    MaximumPasswordAge    = 365
+    MinimumPasswordAge    = 1
+    PasswordHistorySize   = 24
+    LockoutBadCount       = 5
+    LockoutDuration       = 15
+    ResetLockoutCount     = 15
+}
+if (Test-Path $inf) {
+    $policy = @{}
+    foreach ($line in Get-Content $inf) {
+        if ($line -match '^\s*([A-Za-z]+)\s*=\s*(-?\d+)\s*$') {
+            $policy[$Matches[1]] = [int]$Matches[2]
+        }
+    }
+    Write-Host "--- Password policy ---"
+    foreach ($k in $expect.Keys) {
+        $want = $expect[$k]
+        $got  = $policy[$k]
+        if ($got -eq $want) {
+            Write-Host ("  OK      {0} = {1}" -f $k, $got) -ForegroundColor Green
+        } else {
+            Write-Host ("  MISMATCH {0}: expected {1}, got {2}" -f $k, $want, $got) -ForegroundColor Red
+            $failures.Add("Verify $k")
+        }
+    }
+    Remove-Item $inf -ErrorAction SilentlyContinue
+} else {
+    Write-Warning "  Could not export the security policy; skipping password policy verification."
+    $failures.Add("Export security policy")
+}
+
 Write-Host "--- SMBv1 state ---"
 (Get-WindowsOptionalFeature -Online -FeatureName SMB1Protocol).State
+
 Write-Host "--- Guest account ---"
-net user guest | Select-String "Account active"
+net user guest | Select-String -Pattern 'active'
+
 Write-Host "--- Firewall ---"
-Get-NetFirewallProfile | Select Name,Enabled
-Write-Host "--- Defender ---"
-Get-MpComputerStatus | Select AntivirusEnabled,RealTimeProtectionEnabled,IsTamperProtected
+Get-NetFirewallProfile | Select-Object Name, Enabled
+
+Write-Host "--- Defender preferences ---"
+$mp = Get-MpPreference
+$mpChecks = [ordered]@{
+    'DisableRealtimeMonitoring = False' = ($mp.DisableRealtimeMonitoring -eq $false)
+    'PUAProtection = Enabled'           = ($mp.PUAProtection -eq 1 -or "$($mp.PUAProtection)" -eq 'Enabled')
+    'MAPSReporting = Advanced'          = ($mp.MAPSReporting -eq 2 -or "$($mp.MAPSReporting)" -eq 'Advanced')
+    'SubmitSamplesConsent = SendSafeSamples' = ($mp.SubmitSamplesConsent -eq 1 -or "$($mp.SubmitSamplesConsent)" -eq 'SendSafeSamples')
+}
+foreach ($k in $mpChecks.Keys) {
+    if ($mpChecks[$k]) {
+        Write-Host ("  OK      {0}" -f $k) -ForegroundColor Green
+    } else {
+        Write-Host ("  FAILED  {0} (not applied)" -f $k) -ForegroundColor Red
+        $failures.Add("Defender: $k")
+    }
+}
+Write-Host "  Note: Tamper Protection can silently reject these values."
+Get-MpComputerStatus | Select-Object AntivirusEnabled, RealTimeProtectionEnabled, IsTamperProtected
+
+if ($failures.Count -gt 0) {
+    Write-Host "`nINCOMPLETE: $($failures.Count) step(s) failed or did not verify." -ForegroundColor Red
+    $failures | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red }
+    Write-Host "`nDone with errors. Reboot to finalize SMBv1 and policy changes." -ForegroundColor Red
+    exit 1
+}
 
 Write-Host "`nDone. Reboot to finalize SMBv1 and policy changes." -ForegroundColor Green
