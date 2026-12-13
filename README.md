@@ -71,7 +71,7 @@ part 4 file, because it overrides one value the main file also writes.
 | Setting | Effect |
 |---------|--------|
 | `NoConnectedUser=3` | Blocks Microsoft account sign-in |
-| `ConsentPromptBehaviorUser=0` | Standard users cannot elevate at all; Windows shows "This app has been blocked by your administrator" with no password prompt. Needs Secondary Logon (`seclogon`) left running, and Safe Mode is the way back in if the built-in admin is disabled |
+| `ConsentPromptBehaviorUser=0` | Standard users cannot elevate at all; Windows shows "This app has been blocked by your administrator" with no password prompt. Recovery does not need Safe Mode: `runas /user:LocalAdmf3w0t cmd` from the same desktop works, because the built-in account gets a full token by default. Safe Mode is the fallback if the account is disabled |
 | `DisableFileSyncNGSC=1` | Turns off OneDrive file sync |
 | `LmCompatibilityLevel=5` | Older NAS drives and printers may fail to connect |
 | `DisableDomainCreds=1` | Windows stops saving network passwords |
@@ -127,8 +127,8 @@ at your own risk.
 
 CIS Benchmarks® is a registered trademark of the Center for Internet Security, Inc.
 Microsoft and Windows are trademarks of the Microsoft group of companies.
-Wazuh is a trademark of Wazuh, Inc. This project is not affiliated with, endorsed by, or
-sponsored by any of these organizations.
+Wazuh is a trademark of Wazuh, Inc. This project is not affiliated with, endorsed by, or sponsored
+by any of these organizations.
 
 ## Disclaimer
 

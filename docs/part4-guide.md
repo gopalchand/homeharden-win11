@@ -62,9 +62,50 @@ to *automatically deny*. A standard user who right-clicks and chooses **Run as a
 gets no credential prompt, only a dialog saying the app was blocked by the administrator. Software
 still runs normally under the standard account; only elevation is closed.
 
-If that leaves you with no way to elevate, the way back in is the built-in Administrator account.
-Renaming it does not change its identity, so Safe Mode still unlocks it, even when the account is
-disabled:
+#### From the same desktop, with `runas`
+
+You do not have to reboot or sign in anywhere else. From an ordinary prompt:
+
+```powershell
+runas /user:LocalAdmf3w0t cmd
+```
+
+This asks for that account's password in the current window and opens a new console under it. It
+uses Secondary Logon (`seclogon`), so it keeps working while every elevation prompt is denied.
+
+The account must be enabled and have a password. `runas` selects an identity; it does not request
+elevation. For the built-in Administrator that distinction usually does not matter, because the
+full-token behaviour is on by default (`FilterAdministratorToken=0`). Confirm it rather than
+assume, in the new window:
+
+```powershell
+whoami
+whoami /groups | findstr /i "S-1-5-32-544"
+```
+
+If the Administrators line does not say `Deny`, the console is genuinely elevated and the `reg add`
+and `net user` commands below can be run there directly.
+
+If hardening set `FilterAdministratorToken=1`, that account is in Admin Approval Mode and a
+`runas` shell is filtered. In that case:
+
+```powershell
+runas /user:LocalAdmf3w0t powershell
+```
+
+and inside that window:
+
+```powershell
+Start-Process powershell -Verb RunAs
+```
+
+The request now comes from an administrator, so it meets `ConsentPromptBehaviorAdmin` instead of
+the standard-user deny, and a consent prompt appears normally.
+
+#### If `runas` is unavailable, use Safe Mode
+
+The built-in Administrator is also usable in Safe Mode even when the account is disabled. Renaming
+it does not change its identity, so it is still the account Safe Mode unlocks:
 
 1. Hold **Shift** while choosing **Restart**.
 2. Choose **Troubleshoot -> Advanced options -> Startup Settings -> Restart**.
@@ -75,7 +116,7 @@ Safe Mode only bypasses the disabled state when no other enabled local administr
 the login is refused, another admin account is enabled and should be used instead, or restore the
 System Restore point taken before the optional import.
 
-Once signed in:
+#### Once you are in an elevated shell
 
 ```powershell
 # Re-enable the account permanently
@@ -86,16 +127,16 @@ reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" /v Cons
 ```
 
 Setting `ConsentPromptBehaviorUser` back to `1` costs one passing check. Leaving it at `0` keeps
-the stricter posture, but you must then sign in as the administrator account whenever you need
-elevation.
+the stricter posture, but you must then use `runas` (or sign in as the administrator) whenever you
+need elevation.
 
-If no password is set on the built-in account, set one before leaving Safe Mode:
+If no password is set on the built-in account, set one before you close the window:
 
 ```powershell
 net user LocalAdmf3w0t *
 ```
 
-BitLocker, if enabled, requires the recovery key to reach any of these screens.
+BitLocker, if enabled, requires the recovery key to reach the Safe Mode or recovery screens.
 
 ---
 
@@ -219,7 +260,7 @@ administrator credentials to elevate. That path depends on the Secondary Logon s
 Logon afterwards, or standard users lose the ability to supply alternate credentials.
 
 If elevation is already closed off on your machine, see "If elevation stops working" in section 1
-for the Safe Mode route back in.
+for the `runas` route and the Safe Mode fallback.
 
 ---
 
