@@ -1,68 +1,220 @@
-# Backup and Rollback Guide
+# Windows 11 Home Hardening - Backup & Rollback Guide
 
-How to undo the hardening safely, and what to have in place before you start.
+This guide covers how to back up and roll back the CIS hardening changes
+on a **physical Windows 11 Home PC** (no VM snapshots available).
 
-## Before you apply anything
+Apply these steps **before** importing any hardening `.reg` file or running
+any of the helper scripts.
 
-1. **System Restore point.** On a physical PC this is your main safety net, not a VM snapshot.
+The hardening set now has four apply stages:
 
-   ```powershell
-   Checkpoint-Computer -Description "Before CIS Home hardening" -RestorePointType MODIFY_SETTINGS
-   ```
+- `cis-windows11-home.reg` (part 1 - core security)
+- `cis-windows11-home-part2.reg` (part 2 - privacy + machine-wide extras)
+- `cis-windows11-home-part3.reg` (part 3 - LSA, network, MSS, firewall logging, event logs)
+- `finish-hardening.ps1` + `services-audit.ps1` (non-registry settings)
 
-2. **Registry, service and audit backups.** `backup-before-part3.ps1` exports the keys that
-   parts 3 and 4 change, saves every service's start type to `services-before.csv`, and backs
-   up the audit policy, all under `C:\backup\part3`.
+---
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\backup-before-part3.ps1
-   ```
+## 1. Create a System Restore point
 
-3. **Keep the exports.** Copy `C:\backup` somewhere off the machine too, in case you cannot
-   boot into a working desktop.
-
-## What the rollbacks do, and what they do not
-
-| File | Reverts | Notes |
-|------|---------|-------|
-| `rollback-part3.reg` | Part 3 registry values | Deletes the values; does not restore any prior value |
-| `rollback-part4.reg` | Part 4 main + optional | Deletes added values; puts service start types back to Windows defaults |
-| `rollback-finish-hardening.ps1` | Password/lockout policy, SMBv1 | Returns policy to defaults, re-enables SMBv1; leaves Guest disabled |
-| `rollback-services-audit.ps1` | Disabled services, audit policy | Restores from `services-before.csv` and the auditpol backup in `C:\backup\part3` |
-
-Important: the `.reg` rollbacks **delete** values. They do not put back whatever was there
-before. For an exact restore, import the matching `reg export` file from your backup folder, or
-use System Restore.
-
-There is no rollback for part 1 or part 2. Undo individual settings with `reg delete`, or
-restore the affected keys from a `reg export` you took before applying them.
-
-## Rolling back one value
+System Restore is often disabled by default on Home. Enable it once, then
+create a checkpoint.
 
 ```powershell
-reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows\OneDrive" /v DisableFileSyncNGSC /f
+Enable-ComputerRestore -Drive "C:\"
+Checkpoint-Computer -Description "Before CIS hardening" -RestorePointType MODIFY_SETTINGS
 ```
 
-Use this when a single setting causes a problem, rather than reverting a whole part.
+To undo later:
 
-## Rolling back everything
+1. Start -> type **Create a restore point** -> open it.
+2. Click **System Restore**.
+3. Select **Before CIS hardening** and follow the wizard.
+
+> System Restore reverts registry and system files together. It does **not**
+> touch personal documents, and it does **not** cleanly undo SMBv1 removal.
+
+---
+
+## 2. Back up before parts 1 and 2
+
+Run in an elevated PowerShell:
 
 ```powershell
-reg import rollback-part4.reg
+mkdir C:\backup -Force
+reg export "HKLM\SOFTWARE\Policies" C:\backup\policies-before.reg /y
+reg export "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies" C:\backup\win-policies-before.reg /y
+reg export "HKLM\SYSTEM\CurrentControlSet\Control\Lsa" C:\backup\lsa-before.reg /y
+reg export "HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters" C:\backup\smb-before.reg /y
+```
+
+These capture the policy, LSA, and SMB keys parts 1 and 2 touch, so you can
+restore them value-for-value.
+
+---
+
+## 3. Back up before part 3 and services (run `backup-before-part3.ps1`)
+
+Part 3 writes to keys the earlier export does not include (MSV1_0, Kerberos,
+Netlogon, Tcpip/Tcpip6, Winlogon, EventLog, NetBT, WDigest, firewall logging),
+and the services script changes service startup states that no `.reg` can undo.
+
+Run the prepared backup script:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\backup-before-part3.ps1
+```
+
+It automatically:
+
+- Exports the ~21 registry keys part 3 touches into `C:\backup\part3\`.
+- Saves every service's Status and StartType to `services-before.csv`.
+- Backs up the audit policy with `auditpol /backup`.
+
+---
+
+## 4. Export the local security policy
+
+Password, lockout, and account rules live in the security database, not the
+registry. Export them so you can restore the exact prior state:
+
+```powershell
+secedit /export /cfg C:\backup\security-before.inf
+```
+
+This is the only backup that captures the password/lockout policy set by
+`finish-hardening.ps1`.
+
+---
+
+## 5. Optional but recommended: full system image
+
+The closest thing to a VM snapshot on a physical PC. Use either:
+
+- **Built-in:** Control Panel -> Backup and Restore (Windows 7) -> Create a system image.
+  Save it to an external drive.
+- **Free third-party:** Macrium Reflect (free edition) or similar.
+
+A full image lets you restore the entire drive and be exactly where you
+started, no key-hunting.
+
+---
+
+## 6. Applying the hardening (order)
+
+1. `reg import cis-windows11-home.reg`
+2. `reg import cis-windows11-home-part2.reg`
+3. `reg import cis-windows11-home-part3.reg`
+4. `powershell -ExecutionPolicy Bypass -File .\finish-hardening.ps1`
+5. `powershell -ExecutionPolicy Bypass -File .\services-audit.ps1`
+6. `gpupdate /force`
+7. Reboot.
+8. Test: printing, USB/AutoPlay, login/password change, remote access, file sharing.
+
+> `services-audit.ps1` disables ~30 CIS-flagged services. The risky ones
+> (Spooler, LanmanServer, TermService) are commented out so you do not break
+> printing, file sharing, or RDP by accident. Uncomment only if intended.
+
+---
+
+## 7. Rolling back
+
+### Registry changes - parts 1 and 2
+
+```powershell
+reg import rollback-cis-windows11.reg
+```
+
+Removes every value parts 1 and 2 added, restoring OS defaults.
+
+### Registry changes - part 3
+
+```powershell
 reg import rollback-part3.reg
-powershell -ExecutionPolicy Bypass -File .\rollback-services-audit.ps1
+```
+
+Removes every value part 3 added.
+
+### Account / password policy + SMBv1
+
+```powershell
 powershell -ExecutionPolicy Bypass -File .\rollback-finish-hardening.ps1
 ```
 
-Then reboot. Restore individual part 1 and part 2 values from your exports if needed.
+### Restore disabled services (part 3)
 
-## If you get locked out
+Read the old startup type from the CSV - never guess:
 
-- Try another local administrator account.
-- Boot into Safe Mode and import the rollback files, or run System Restore.
-- From Windows Recovery, System Restore is usually the fastest route back.
+```powershell
+Import-Csv C:\backup\part3\services-before.csv |
+  Where-Object Name -eq 'Spooler' |
+  ForEach-Object { Set-Service -Name $_.Name -StartupType $_.StartType; Start-Service $_.Name }
+```
 
-## After a rollback
+### Restore the audit policy
 
-Reboot, run `gpupdate /force`, and re-scan with the Wazuh agent to confirm the checks have
-flipped back to their previous state.
+```powershell
+auditpol /restore /file:"C:\backup\part3\audit-before.csv"
+```
+
+### Restore the exact security policy (instead of defaults)
+
+```powershell
+secedit /configure /db C:\Windows\security\local.sdb /cfg C:\backup\security-before.inf /areas SECURITYPOLICY
+```
+
+### Restore exported registry keys (targeted, parts 1 and 2)
+
+```powershell
+reg import C:\backup\policies-before.reg
+reg import C:\backup\lsa-before.reg
+reg import C:\backup\smb-before.reg
+```
+
+### Part 3 keys, if you prefer the raw exports over the rollback reg
+
+```powershell
+Get-ChildItem C:\backup\part3\*.reg | ForEach-Object { reg import $_.FullName }
+```
+
+### Last resort: system image or System Restore
+
+- System image: boot the recovery media and restore the image.
+- System Restore: Create a restore point -> System Restore -> pick the checkpoint.
+
+Reboot after any rollback - UAC, Defender, and the policy engine need it.
+
+---
+
+## Quick reference
+
+| Action | Command |
+|--------|---------|
+| Enable + create restore point | `Enable-ComputerRestore -Drive "C:\"` then `Checkpoint-Computer -Description "Before CIS hardening"` |
+| Export keys (parts 1-2) | `reg export "<key>" C:\backup\<name>.reg /y` |
+| Backup part 3 + services + audit | `backup-before-part3.ps1` |
+| Export security policy | `secedit /export /cfg C:\backup\security-before.inf` |
+| Apply hardening | part1 -> part2 -> part3 -> `finish-hardening.ps1` -> `services-audit.ps1` |
+| Roll back parts 1-2 | `reg import rollback-cis-windows11.reg` |
+| Roll back part 3 | `reg import rollback-part3.reg` |
+| Roll back policy/SMBv1 | `rollback-finish-hardening.ps1` |
+| Restore a service | `Import-Csv ... services-before.csv` -> `Set-Service` |
+| Restore audit policy | `auditpol /restore /file:...audit-before.csv` |
+| Restore exact policy | `secedit /configure /db ... /cfg C:\backup\security-before.inf /areas SECURITYPOLICY` |
+
+---
+
+## The golden rule
+
+For every change, know the undo **before** you make it:
+
+- Registry parts 1-2 -> `rollback-cis-windows11.reg` or exported keys.
+- Registry part 3 -> `rollback-part3.reg` or the `C:\backup\part3` exports.
+- Services -> `services-before.csv` (StartType snapshot).
+- Audit policy -> `auditpol /restore`.
+- Password/lockout policy -> `secedit` restore or `net accounts` defaults.
+- SMBv1 -> re-enable the Windows feature.
+- SCA policy -> swap the YAML file and restart the manager.
+
+Take the restore point and exports first, test on one pilot PC, and image the
+known-good state before rolling out to the rest.
