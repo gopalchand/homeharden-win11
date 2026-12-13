@@ -8,14 +8,39 @@
 param([switch]$RenameAccounts)
 
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Write-Error "Run as Administrator."; exit 1
+    Write-Error "Run this script as Administrator."; exit 1
 }
 
+$failures = New-Object System.Collections.Generic.List[string]
+
 Write-Host "== Registered antivirus products ==" -ForegroundColor Cyan
-Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | Select-Object displayName, productState
+$avProducts = @()
+try {
+    $avProducts = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction Stop)
+} catch {
+    Write-Warning "  Could not query SecurityCenter2: $_"
+}
+
+if ($avProducts.Count -eq 0) {
+    Write-Host "  None reported by SecurityCenter2." -ForegroundColor Yellow
+    Write-Host "  This is not proof that no antivirus is installed; check Windows Security > Providers." -ForegroundColor DarkGray
+} else {
+    $avProducts | Select-Object displayName, productState
+    $thirdParty = @($avProducts | Where-Object { $_.displayName -notmatch 'Defender' })
+    if ($thirdParty.Count -gt 0) {
+        Write-Host ("  Third-party AV registered: {0}" -f (($thirdParty | ForEach-Object { $_.displayName }) -join ', ')) -ForegroundColor Yellow
+        Write-Host "  While one of these is the active provider, Defender real-time protection stays off by design." -ForegroundColor DarkGray
+    }
+}
 
 Write-Host "`n== Defender status before ==" -ForegroundColor Cyan
-Get-MpComputerStatus | Select-Object AntivirusEnabled, RealTimeProtectionEnabled, IsTamperProtected, AMRunningMode
+try {
+    Get-MpComputerStatus -ErrorAction Stop |
+        Select-Object AntivirusEnabled, RealTimeProtectionEnabled, IsTamperProtected, AMRunningMode
+} catch {
+    Write-Warning "  Get-MpComputerStatus failed: $_"
+    $failures.Add("Read Defender status")
+}
 
 Write-Host "`n== Attempting to enable real-time protection ==" -ForegroundColor Cyan
 try {
@@ -23,9 +48,20 @@ try {
 } catch { Write-Warning "Set-MpPreference failed: $_" }
 Start-Sleep -Seconds 3
 
-$mp = Get-MpPreference
-$status = Get-MpComputerStatus
-if (-not $mp.DisableRealtimeMonitoring -and $status.RealTimeProtectionEnabled) {
+$mp = $null
+$status = $null
+try { $mp = Get-MpPreference -ErrorAction Stop } catch {
+    Write-Warning "  Get-MpPreference failed: $_"
+    $failures.Add("Read Defender preferences")
+}
+try { $status = Get-MpComputerStatus -ErrorAction Stop } catch {
+    Write-Warning "  Get-MpComputerStatus failed: $_"
+    $failures.Add("Read Defender status")
+}
+
+if ($null -eq $mp -or $null -eq $status) {
+    Write-Host "  UNKNOWN  Defender state could not be read; no conclusion drawn." -ForegroundColor Yellow
+} elseif (-not $mp.DisableRealtimeMonitoring -and $status.RealTimeProtectionEnabled) {
     Write-Host "  OK      Real-time protection is on." -ForegroundColor Green
 } else {
     Write-Host "  STILL OFF  DisableRealtimeMonitoring=$($mp.DisableRealtimeMonitoring), RealTimeProtectionEnabled=$($status.RealTimeProtectionEnabled)" -ForegroundColor Red
@@ -50,9 +86,17 @@ if ($RenameAccounts) {
             Write-Host "  OK      $($r.Old) -> $($r.New)" -ForegroundColor Green
         } else {
             Write-Host "  FAILED  $($r.Old) was not renamed to $($r.New)" -ForegroundColor Red
+            $failures.Add("Rename $($r.Old)")
         }
     }
     Write-Host "  Note: any account name containing 'admin' or 'guest' still matches the check."
 }
 
+if ($failures.Count -gt 0) {
+    Write-Host "`nINCOMPLETE: $($failures.Count) read or step failed." -ForegroundColor Red
+    $failures | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red }
+    exit 1
+}
+
 Write-Host "`nDone." -ForegroundColor Green
+exit 0

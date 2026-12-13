@@ -42,6 +42,14 @@ function Set-AccountPolicy {
     $script:failures.Add("Account policy: $Label")
 }
 
+# Guest is RID 501. part4-extras.ps1 -RenameAccounts changes the name, so the
+# account is resolved by RID and the old hard-coded `net user guest` is gone.
+function Get-GuestAccount {
+    $users = @(Get-LocalUser -ErrorAction SilentlyContinue)
+    if ($users.Count -eq 0) { return $null }
+    return $users | Where-Object { $_.SID.Value -like '*-501' } | Select-Object -First 1
+}
+
 Write-Host "== 1. Account / password policy ==" -ForegroundColor Cyan
 Set-AccountPolicy -Label "Minimum password length = 14" -Args '/minpwlen:14'
 Set-AccountPolicy -Label "Maximum password age = 365"   -Args '/maxpwage:365'
@@ -66,16 +74,25 @@ if ($smb1.State -ne 'Disabled') {
 }
 
 Write-Host "`n== 3. Disable Guest account ==" -ForegroundColor Cyan
-$guestOut = & net.exe user guest /active:no 2>&1 | Out-String
-if ($LASTEXITCODE -eq 0 -and $guestOut -notmatch 'System error|one or more errors') {
-    Write-Host "  OK      Guest account disabled"
+$guest = Get-GuestAccount
+if ($null -eq $guest) {
+    Write-Host "  SKIP    Guest account (no RID 501 account present)" -ForegroundColor Yellow
+} elseif (-not $guest.Enabled) {
+    Write-Host ("  OK      Guest account already disabled ({0})" -f $guest.Name) -ForegroundColor Green
 } else {
-    Write-Host "  FAILED  Guest account (net user exit $LASTEXITCODE)" -ForegroundColor Red
-    $guestDetail = $guestOut.Trim()
-    if ($guestDetail) {
-        Write-Host ("          {0}" -f ($guestDetail -replace "`r?`n", ' ')) -ForegroundColor DarkGray
+    try {
+        Disable-LocalUser -Name $guest.Name -ErrorAction Stop
+        $check = Get-LocalUser -Name $guest.Name
+        if ($check.Enabled) {
+            Write-Host ("  FAILED  Guest account ({0}) still enabled after Disable-LocalUser" -f $guest.Name) -ForegroundColor Red
+            $failures.Add("Guest account disable")
+        } else {
+            Write-Host ("  OK      Guest account disabled ({0})" -f $guest.Name) -ForegroundColor Green
+        }
+    } catch {
+        Write-Host ("  FAILED  Guest account ({0}): {1}" -f $guest.Name, $_.Exception.Message) -ForegroundColor Red
+        $failures.Add("Guest account disable")
     }
-    $failures.Add("Guest account disable")
 }
 
 Write-Host "`n== 4. Firewall enabled on all profiles ==" -ForegroundColor Cyan
@@ -137,29 +154,51 @@ Write-Host "--- SMBv1 state ---"
 (Get-WindowsOptionalFeature -Online -FeatureName SMB1Protocol).State
 
 Write-Host "--- Guest account ---"
-net user guest | Select-String -Pattern 'active'
+$guestVerify = Get-GuestAccount
+if ($null -eq $guestVerify) {
+    Write-Host "  SKIP    no RID 501 account present" -ForegroundColor Yellow
+} elseif ($guestVerify.Enabled) {
+    Write-Host ("  MISMATCH {0} is still enabled" -f $guestVerify.Name) -ForegroundColor Red
+    $failures.Add("Verify Guest account")
+} else {
+    Write-Host ("  OK      {0} disabled" -f $guestVerify.Name) -ForegroundColor Green
+}
 
 Write-Host "--- Firewall ---"
 Get-NetFirewallProfile | Select-Object Name, Enabled
 
 Write-Host "--- Defender preferences ---"
-$mp = Get-MpPreference
-$mpChecks = [ordered]@{
-    'DisableRealtimeMonitoring = False' = ($mp.DisableRealtimeMonitoring -eq $false)
-    'PUAProtection = Enabled'           = ($mp.PUAProtection -eq 1 -or "$($mp.PUAProtection)" -eq 'Enabled')
-    'MAPSReporting = Advanced'          = ($mp.MAPSReporting -eq 2 -or "$($mp.MAPSReporting)" -eq 'Advanced')
-    'SubmitSamplesConsent = SendSafeSamples' = ($mp.SubmitSamplesConsent -eq 1 -or "$($mp.SubmitSamplesConsent)" -eq 'SendSafeSamples')
+$mp = $null
+try {
+    $mp = Get-MpPreference -ErrorAction Stop
+} catch {
+    Write-Warning "  Get-MpPreference failed: $_"
+    $failures.Add("Read Defender preferences")
 }
-foreach ($k in $mpChecks.Keys) {
-    if ($mpChecks[$k]) {
-        Write-Host ("  OK      {0}" -f $k) -ForegroundColor Green
-    } else {
-        Write-Host ("  FAILED  {0} (not applied)" -f $k) -ForegroundColor Red
-        $failures.Add("Defender: $k")
+if ($null -ne $mp) {
+    $mpChecks = [ordered]@{
+        'DisableRealtimeMonitoring = False' = ($mp.DisableRealtimeMonitoring -eq $false)
+        'PUAProtection = Enabled'           = ($mp.PUAProtection -eq 1 -or "$($mp.PUAProtection)" -eq 'Enabled')
+        'MAPSReporting = Advanced'          = ($mp.MAPSReporting -eq 2 -or "$($mp.MAPSReporting)" -eq 'Advanced')
+        'SubmitSamplesConsent = SendSafeSamples' = ($mp.SubmitSamplesConsent -eq 1 -or "$($mp.SubmitSamplesConsent)" -eq 'SendSafeSamples')
     }
+    foreach ($k in $mpChecks.Keys) {
+        if ($mpChecks[$k]) {
+            Write-Host ("  OK      {0}" -f $k) -ForegroundColor Green
+        } else {
+            Write-Host ("  FAILED  {0} (not applied)" -f $k) -ForegroundColor Red
+            $failures.Add("Defender: $k")
+        }
+    }
+    Write-Host "  Note: Tamper Protection can silently reject these values."
 }
-Write-Host "  Note: Tamper Protection can silently reject these values."
-Get-MpComputerStatus | Select-Object AntivirusEnabled, RealTimeProtectionEnabled, IsTamperProtected
+try {
+    Get-MpComputerStatus -ErrorAction Stop |
+        Select-Object AntivirusEnabled, RealTimeProtectionEnabled, IsTamperProtected
+} catch {
+    Write-Warning "  Get-MpComputerStatus failed: $_"
+    $failures.Add("Read Defender status")
+}
 
 if ($failures.Count -gt 0) {
     Write-Host "`nINCOMPLETE: $($failures.Count) step(s) failed or did not verify." -ForegroundColor Red
@@ -169,3 +208,4 @@ if ($failures.Count -gt 0) {
 }
 
 Write-Host "`nDone. Reboot to finalize SMBv1 and policy changes." -ForegroundColor Green
+exit 0
