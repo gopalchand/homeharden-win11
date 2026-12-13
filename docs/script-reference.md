@@ -12,6 +12,7 @@ File groups:
 - `cis-windows11-home-part3.reg` - part 3, LSA / network / MSS / firewall logging / event logs
 - `cis-windows11-home-part4.reg` - part 4, exact registry paths for the remaining failed checks
 - `cis-windows11-home-part4-optional.reg` - part 4 settings with a behaviour change
+- `cis-windows11-home-elevation-lockdown.reg` - optional single value that blocks standard-user elevation
 - `finish-hardening.ps1` - settings that cannot be done via the registry
 - `services-audit.ps1` - service disabling + audit policy
 - `part4-extras.ps1` - Defender real-time protection, optional account renames
@@ -95,7 +96,7 @@ bulk of the registry-settable checks parts 1 and 2 did not cover.
 
 ---
 
-## 4. `cis-windows11-home-part4.reg` and the optional file
+## 4. `cis-windows11-home-part4.reg` and the optional files
 
 Applies via: `reg import cis-windows11-home-part4.reg` (elevated).
 
@@ -117,14 +118,24 @@ reads. It is the stage that moves the score from 48% to 88%.
 behaviour: printing, incoming RDP and file sharing can stop, the camera can be
 disabled, sleep behaviour changes, feature updates are deferred 180 days, and
 RC4 is dropped from the allowed Kerberos types. Read section 5 of
-`part4-guide.md` before importing it.
+`part4-guide.md` before importing it. It does **not** touch UAC; the elevation
+value lives in its own file.
+
+`cis-windows11-home-elevation-lockdown.reg` holds one value,
+`ConsentPromptBehaviorUser=0`, which makes Windows deny every elevation request
+from a standard user automatically. No prompt appears and no password can be
+entered. It sits in a separate file because it closes the ordinary route back
+into an elevated session; import it only after reading the header and testing
+recovery. Undo with `reg import rollback/rollback-elevation-lockdown.reg`, which
+restores value `1` rather than deleting the value.
 
 Import the optional file **after** the main file. Both write
 `SupportedEncryptionTypes`, and the optional file's `0x7FFFFFF8` is the value
 that should win.
 
-Roll back both files with `reg import rollback-part4.reg`, which deletes
-`SupportedEncryptionTypes` outright rather than restoring `0x7FFFFFFC`.
+Roll back both main and optional files with `reg import rollback-part4.reg`,
+which deletes `SupportedEncryptionTypes` outright rather than restoring
+`0x7FFFFFFC`.
 
 ---
 
@@ -247,12 +258,17 @@ restore them to Disabled.
 | `rollback-cis-windows11.reg` | Parts 1 and 2 |
 | `rollback-part3.reg` | Part 3 |
 | `rollback-part4.reg` | Part 4, main and optional |
+| `rollback-elevation-lockdown.reg` | The optional elevation lockdown (restores value `1`) |
 | `rollback-finish-hardening.ps1` | Password policy, SMBv1, guest account |
 | `rollback-services-audit.ps1` | Service startup types and audit policy |
 
 Rollback files delete the values the forward file added. They do not restore
 whatever was there before; for that, import the `reg export` backups from
 `C:\backup\`. Full sequence in `backup-rollback-guide.md`.
+
+`rollback-elevation-lockdown.reg` is the exception to that pattern: it writes
+`ConsentPromptBehaviorUser=1` instead of deleting the value, so the standard-user
+credential prompt returns without waiting for a reboot.
 
 ---
 
@@ -271,7 +287,9 @@ whatever was there before; for that, import the `reg export` backups from
 11. Test printing, USB/AutoPlay, login, remote access, file sharing.
 
 Run `backup-before-part3.ps1` before step 3, and check that you can still sign
-in and elevate before rebooting.
+in and elevate before rebooting. `cis-windows11-home-elevation-lockdown.reg` is
+not part of this sequence; import it separately, only if you want standard-user
+elevation denied.
 
 ---
 
@@ -291,6 +309,9 @@ in and elevate before rebooting.
 - **Kerberos** is left at `0x7FFFFFFC` by the main part 4 file, so RC4 stays
   available and the check still passes. The optional file tightens it to
   `0x7FFFFFF8`, which can stop RC4-only devices from authenticating.
+- **The elevation lockdown file** stops standard users elevating at all. It
+  gains one check and costs the credential prompt, so import it deliberately and
+  keep `rollback-elevation-lockdown.reg` to hand.
 
 Each change is reversible with the matching rollback file - see
 `backup-rollback-guide.md`.

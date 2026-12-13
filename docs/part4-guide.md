@@ -44,7 +44,7 @@ Get-LocalUser | Select-Object Name, Enabled, PrincipalSource, LastLogon
 # Current user still holds the Administrators token
 whoami /groups | Select-String "S-1-5-32-544"
 
-# Secondary Logon running (needed for ConsentPromptBehaviorUser=0)
+# Secondary Logon (needed by runas, and by any elevation that asks for credentials)
 Get-Service seclogon | Select-Object Name, Status, StartType
 
 # UAC values are what you expect
@@ -55,54 +55,57 @@ Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Syste
 A reboot makes these problems harder to see, because a broken sign-in or elevation path only
 shows itself at the logon screen.
 
+A `whoami /groups` line that lists Administrators without `Deny` is what an elevated process
+looks like. Seeing `Group used for deny only`, or `Mandatory Label\Medium Mandatory Level`, means
+the session is filtered even though the account is an administrator.
+
 ### If elevation stops working
 
-`ConsentPromptBehaviorUser=0` in the optional file sets the elevation prompt for standard users
-to *automatically deny*. A standard user who right-clicks and chooses **Run as administrator**
-gets no credential prompt, only a dialog saying the app was blocked by the administrator. Software
-still runs normally under the standard account; only elevation is closed.
+This only happens if you imported `cis-windows11-home-elevation-lockdown.reg`, which sets
+`ConsentPromptBehaviorUser=0`. A standard user who right-clicks and chooses **Run as
+administrator** then gets no credential prompt, only a dialog saying the app was blocked by the
+administrator. Software still runs normally under the standard account; only elevation is closed.
 
-#### From the same desktop, with `runas`
+#### The ordinary recovery: right-click, not `runas`
 
-You do not have to reboot or sign in anywhere else. From an ordinary prompt:
+Because the kit leaves `FilterAdministratorToken=1`, a `runas` shell for `LocalAdmf3w0t` is
+filtered to medium integrity and cannot write these keys. So the primary path is a normal UAC
+elevation to a full token:
 
-```powershell
-runas /user:LocalAdmf3w0t cmd
-```
-
-This asks for that account's password in the current window and opens a new console under it. It
-uses Secondary Logon (`seclogon`), so it keeps working while every elevation prompt is denied.
-
-The account must be enabled and have a password. `runas` selects an identity; it does not request
-elevation. For the built-in Administrator that distinction usually does not matter, because the
-full-token behaviour is on by default (`FilterAdministratorToken=0`). Confirm it rather than
-assume, in the new window:
+1. Right-click PowerShell, choose **Run as administrator**.
+2. Enter `LocalAdmf3w0t` and its password in the credential prompt.
+3. Confirm the window is genuinely elevated before using it:
 
 ```powershell
-whoami
-whoami /groups | findstr /i "S-1-5-32-544"
+whoami /groups | findstr /i "Label"     # expect High Mandatory Level
 ```
 
-If the Administrators line does not say `Deny`, the console is genuinely elevated and the `reg add`
-and `net user` commands below can be run there directly.
+If the credential prompt itself never appears, `ConsentPromptBehaviorUser` is still `0` and you
+are going in circles. Boot into Safe Mode instead, described below.
 
-If hardening set `FilterAdministratorToken=1`, that account is in Admin Approval Mode and a
-`runas` shell is filtered. In that case:
+#### Why `runas` gives a filtered shell here
+
+`runas` selects an identity; it does not request elevation. With `FilterAdministratorToken=1`,
+which this kit sets, the built-in Administrator runs in Admin Approval Mode and receives a
+medium-integrity token, so writing to protected keys fails with Access is denied even though
+`whoami` shows the administrator account. If you must use `runas`, elevate from inside it:
 
 ```powershell
 runas /user:LocalAdmf3w0t powershell
 ```
 
-and inside that window:
+then, in that window:
 
 ```powershell
 Start-Process powershell -Verb RunAs
 ```
 
-The request now comes from an administrator, so it meets `ConsentPromptBehaviorAdmin` instead of
-the standard-user deny, and a consent prompt appears normally.
+The request now comes from an administrator, so it meets `ConsentPromptBehaviorAdmin` and a
+consent prompt appears normally. `runas` also requires Secondary Logon (`seclogon`) to be running;
+if it returns error 1058, the service has been disabled by `services-audit.ps1` and right-click
+elevation is the way through.
 
-#### If `runas` is unavailable, use Safe Mode
+#### If neither works, use Safe Mode
 
 The built-in Administrator is also usable in Safe Mode even when the account is disabled. Renaming
 it does not change its identity, so it is still the account Safe Mode unlocks:
@@ -114,21 +117,21 @@ it does not change its identity, so it is still the account Safe Mode unlocks:
 
 Safe Mode only bypasses the disabled state when no other enabled local administrator exists. If
 the login is refused, another admin account is enabled and should be used instead, or restore the
-System Restore point taken before the optional import.
+System Restore point taken before the import.
 
 #### Once you are in an elevated shell
 
 ```powershell
-# Re-enable the account permanently
+# Re-enable the account permanently, if it was disabled
 net user LocalAdmf3w0t /active:yes
 
 # Restore the credential prompt for standard users
-reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" /v ConsentPromptBehaviorUser /t REG_DWORD /d 1 /f
+reg import rollback\rollback-elevation-lockdown.reg
 ```
 
-Setting `ConsentPromptBehaviorUser` back to `1` costs one passing check. Leaving it at `0` keeps
-the stricter posture, but you must then use `runas` (or sign in as the administrator) whenever you
-need elevation.
+That rollback writes `ConsentPromptBehaviorUser=1`, which restores the credential prompt and costs
+the single check the lockdown file was earning. Leaving it at `0` keeps the stricter posture, but
+you must then elevate from an administrator session whenever you need it.
 
 If no password is set on the built-in account, set one before you close the window:
 
@@ -179,8 +182,10 @@ Built from the failed checks in `checks-1.csv`.
 |------|---------|
 | `cis-windows11-home-part4.reg` | Main file. About 150 checks. No major functional impact. |
 | `cis-windows11-home-part4-optional.reg` | About 22 checks. Can change behaviour. Import only if you accept the impact. |
+| `cis-windows11-home-elevation-lockdown.reg` | One check. Denies standard-user elevation completely. Separate file for that reason. |
 | `part4-extras.ps1` | Defender real-time protection diagnosis, optional account renames (`-RenameAccounts`). |
-| `rollback-part4.reg` | Reverts both .reg files. Service start types return to Windows defaults. |
+| `rollback-part4.reg` | Reverts both part 4 `.reg` files. Service start types return to Windows defaults. |
+| `rollback/rollback-elevation-lockdown.reg` | Restores the standard-user credential prompt (`ConsentPromptBehaviorUser=1`). |
 
 ### Before you apply
 
@@ -205,7 +210,7 @@ reg export "HKLM\SOFTWARE\Policies" C:\backup\policies-before-part4.reg /y
 | Step | Action |
 |------|--------|
 | 1 | `reg import cis-windows11-home-part4.reg` |
-| 2 |  Optional: `reg import cis-windows11-home-part4-optional.reg`|
+| 2 | Optional: `reg import cis-windows11-home-part4-optional.reg` |
 | 3 | `powershell -ExecutionPolicy Bypass -File .\part4-extras.ps1` |
 | 4 | `gpupdate /force` |
 | 5 | Reboot |
@@ -213,6 +218,9 @@ reg export "HKLM\SOFTWARE\Policies" C:\backup\policies-before-part4.reg /y
 > The optional file must come **after** the main file. Both write
 > `SupportedEncryptionTypes` under `Policies\System\Kerberos\Parameters`, and the optional file's
 > value is the one that sticks. Import it first and the main file quietly puts RC4 back.
+
+> `cis-windows11-home-elevation-lockdown.reg` is a separate step, not part of this table. Import it
+> only if you have read the warning in its header and tested the recovery route in section 1.
 
 ---
 
@@ -242,7 +250,6 @@ Effects worth knowing:
 | Change | Effect |
 |--------|--------|
 | Print Spooler, Remote Desktop (TermService), Server (LanmanServer) disabled | No printing, no incoming RDP, no file sharing |
-| `ConsentPromptBehaviorUser=0` | **Standard users cannot elevate with credentials**; Windows shows "This app has been blocked by your administrator" with no password prompt |
 | Camera disabled | **Webcams stop working in apps** |
 | Location off | Location services disabled |
 | App Installer disabled, non-admin app installs blocked | MSIX installs and Store app installs by standard users blocked |
@@ -254,13 +261,30 @@ Effects worth knowing:
 | Kerberos RC4 dropped (`SupportedEncryptionTypes=0x7FFFFFF8`) | **RC4-only NAS boxes, printers and Kerberos appliances stop authenticating.** The main file keeps `0x7FFFFFFC`, which still passes the check; this row is the opt-in tightening |
 | Legal notice at logon | Banner shown at every sign-in |
 
-With `ConsentPromptBehaviorUser=0`, standard users get no consent prompt at all; they must type
-administrator credentials to elevate. That path depends on the Secondary Logon service
-(`seclogon`), which `services-audit.ps1` leaves running on purpose. Do not disable Secondary
-Logon afterwards, or standard users lose the ability to supply alternate credentials.
+The optional file no longer touches UAC. Standard users keep the credential prompt, so right-click
+**Run as administrator** still works, and the score reflects that: 388 passed, 51 failed, instead
+of 389/50.
 
-If elevation is already closed off on your machine, see "If elevation stops working" in section 1
-for the `runas` route and the Safe Mode fallback.
+### Elevation lockdown file
+
+| Change | Effect |
+|--------|--------|
+| `ConsentPromptBehaviorUser=0` | **Standard users cannot elevate at all.** No password prompt and no consent prompt; the app is blocked and never starts |
+
+This is the one setting that used to ride along inside the optional bundle. It was moved out
+because it removes the ordinary way back in, and that is a different kind of change from
+disabling a printer. Importing it gains exactly one check.
+
+Recovery does not depend on `runas`. This kit leaves `FilterAdministratorToken=1`, so a `runas`
+shell for the built-in administrator is filtered and cannot write the value back. Use right-click
+**Run as administrator**, enter the administrator credentials, then import the rollback:
+
+```powershell
+reg import rollback\rollback-elevation-lockdown.reg
+```
+
+If even the credential prompt is unavailable, use the Safe Mode route in section 1. BitLocker
+requires its recovery key to reach those screens.
 
 ---
 
@@ -279,6 +303,7 @@ These account for most of the remaining failures:
 | Thunderbolt device block (18.9.7.1.2) | Blocks Thunderbolt peripherals |
 | Domain-member checks (2.3.6.x, 18.6.14.1) | Appear domain-only |
 | Services not installed (5.35, 5.40) | Nothing to disable |
+| Standard-user elevation prompt | Passes only with the lockdown file; left failing on purpose so standard users can elevate |
 
 ---
 
@@ -308,6 +333,7 @@ suspects.
 | Single part 3 value | The `reg delete` commands in section 2 |
 | All of part 3 | `reg import rollback-part3.reg` (loses the passing checks too) |
 | Part 4 (main + optional) | `reg import rollback-part4.reg` |
+| Elevation lockdown | `reg import rollback\rollback-elevation-lockdown.reg` |
 | Exact prior state | Imports from `C:\backup\` and `C:\backup\part3\` |
 
 `rollback-part4.reg` restores `ShellSmartScreenLevel` to Warn and `SpynetReporting` to 2 (the
@@ -316,6 +342,10 @@ other value part 4 added. Reboot after any rollback.
 
 Because both part 4 files write `SupportedEncryptionTypes`, the rollback deletes the value outright
 rather than restoring `0x7FFFFFFC`. Absence is the Windows default, which allows RC4 again.
+
+`rollback-elevation-lockdown.reg` is different: it writes `ConsentPromptBehaviorUser=1` rather than
+deleting the value. The credential prompt returns immediately, without a reboot, and the score
+drops by the single check the lockdown file was earning.
 
 ---
 
