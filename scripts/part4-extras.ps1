@@ -13,6 +13,9 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 
 $failures = New-Object System.Collections.Generic.List[string]
 
+# Format-Table output is buffered until the pipeline ends, which makes tables
+# appear under the wrong heading when mixed with Write-Host. Every table here
+# goes through Out-Host so it prints where it is written.
 Write-Host "== Registered antivirus products ==" -ForegroundColor Cyan
 $avProducts = @()
 try {
@@ -25,7 +28,7 @@ if ($avProducts.Count -eq 0) {
     Write-Host "  None reported by SecurityCenter2." -ForegroundColor Yellow
     Write-Host "  This is not proof that no antivirus is installed; check Windows Security > Providers." -ForegroundColor DarkGray
 } else {
-    $avProducts | Select-Object displayName, productState
+    $avProducts | Select-Object displayName, productState | Format-Table | Out-Host
     $thirdParty = @($avProducts | Where-Object { $_.displayName -notmatch 'Defender' })
     if ($thirdParty.Count -gt 0) {
         Write-Host ("  Third-party AV registered: {0}" -f (($thirdParty | ForEach-Object { $_.displayName }) -join ', ')) -ForegroundColor Yellow
@@ -36,7 +39,8 @@ if ($avProducts.Count -eq 0) {
 Write-Host "`n== Defender status before ==" -ForegroundColor Cyan
 try {
     Get-MpComputerStatus -ErrorAction Stop |
-        Select-Object AntivirusEnabled, RealTimeProtectionEnabled, IsTamperProtected, AMRunningMode
+        Select-Object AntivirusEnabled, RealTimeProtectionEnabled, IsTamperProtected, AMRunningMode |
+        Format-Table | Out-Host
 } catch {
     Write-Warning "  Get-MpComputerStatus failed: $_"
     $failures.Add("Read Defender status")

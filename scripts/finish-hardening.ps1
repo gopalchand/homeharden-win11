@@ -165,7 +165,9 @@ if ($null -eq $guestVerify) {
 }
 
 Write-Host "--- Firewall ---"
-Get-NetFirewallProfile | Select-Object Name, Enabled
+# Format-Table buffers until the pipeline ends, so tables print under the wrong
+# heading when mixed with Write-Host. Out-Host keeps them in place.
+Get-NetFirewallProfile | Select-Object Name, Enabled | Format-Table | Out-Host
 
 Write-Host "--- Defender preferences ---"
 $mp = $null
@@ -194,7 +196,8 @@ if ($null -ne $mp) {
 }
 try {
     Get-MpComputerStatus -ErrorAction Stop |
-        Select-Object AntivirusEnabled, RealTimeProtectionEnabled, IsTamperProtected
+        Select-Object AntivirusEnabled, RealTimeProtectionEnabled, IsTamperProtected |
+        Format-Table | Out-Host
 } catch {
     Write-Warning "  Get-MpComputerStatus failed: $_"
     $failures.Add("Read Defender status")
