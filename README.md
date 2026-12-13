@@ -64,6 +64,9 @@ steps for each stage.
 
 ## Settings that can bite
 
+Rows marked *optional file* only apply if you import `cis-windows11-home-part4-optional.reg`. Read
+section 5 of the [Part 4 guide](docs/part4-guide.md) first.
+
 | Setting | Effect |
 |---------|--------|
 | `NoConnectedUser=3` | Blocks Microsoft account sign-in |
@@ -73,6 +76,11 @@ steps for each stage.
 | `DisableDomainCreds=1` | Windows stops saving network passwords |
 | SMBv1 removal | Breaks very old printers and scanners |
 | Password policy | Affects every user at next sign-in |
+| Camera disabled (*optional file*) | Webcams stop working in apps |
+| Print Spooler, Remote Desktop and Server services disabled (*optional file*) | No printing, no incoming RDP, no file sharing |
+| Feature updates deferred 180 days (*optional file*) | Major Windows updates delayed |
+| Kernel DMA enumeration blocked (*optional file*) | Some external DMA and Thunderbolt devices blocked |
+| Defender ASR rules and Network Protection (*optional file*) | Can block legitimate apps or sites; inactive while real-time protection is off |
 
 ## What still fails (50 checks)
 
