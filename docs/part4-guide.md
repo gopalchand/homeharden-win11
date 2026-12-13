@@ -1,0 +1,195 @@
+# Hardening Update: Part 3 Gotchas + Part 4 Add-on
+
+This update does two things:
+
+1. Lists what to watch for from part 3.
+2. Adds part 4, which writes the remaining values to the exact registry paths the failed checks read.
+
+You do not need to undo part 3 wholesale. `rollback-part3.reg` would also remove the values
+that earn passes. Roll back only individual values, and only if you hit the problem.
+
+---
+
+## 1. Check before rebooting
+
+### Microsoft account lockout
+
+Part 3 sets `NoConnectedUser=3` ("Users can't add or log on with Microsoft accounts").
+Check 2.3.1.1 now passes, so the setting is live.
+
+```powershell
+Get-LocalUser | Select-Object Name, Enabled, PrincipalSource
+whoami
+```
+
+- `PrincipalSource = MicrosoftAccount` -> you could be locked out at next sign-in. Remove it:
+
+```powershell
+reg delete "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" /v NoConnectedUser /f
+```
+
+- `PrincipalSource = Local` -> leave it alone.
+
+Removing it costs one passing check (2.3.1.1).
+
+---
+
+## 2. Part 3 values with a user-visible effect
+
+| Setting | What it can do | Revert |
+|---------|----------------|--------|
+| `NoConnectedUser=3` | Blocks sign-in with a Microsoft account | `reg delete "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" /v NoConnectedUser /f` |
+| `DisableFileSyncNGSC=1` | Turns off OneDrive file sync | `reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows\OneDrive" /v DisableFileSyncNGSC /f` |
+| `LmCompatibilityLevel=5`, `NTLMMinClientSec`, `NTLMMinServerSec` | Older NAS drives, printers and scanners may fail to connect | `reg delete "HKLM\SYSTEM\CurrentControlSet\Control\Lsa" /v LmCompatibilityLevel /f` |
+| `DisableDomainCreds=1` | Windows stops saving network passwords | `reg delete "HKLM\SYSTEM\CurrentControlSet\Control\Lsa" /v DisableDomainCreds /f` |
+| `AutoAdminLogon=0` | Turns off automatic sign-in, if you used it | Re-enable in `netplwiz` |
+| `InactivityTimeoutSecs=900` | Locks the PC after 15 minutes idle | Delete the value under `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System` |
+
+NTLM session security values:
+
+```powershell
+reg delete "HKLM\SYSTEM\CurrentControlSet\Control\Lsa\MSV1_0" /v NTLMMinClientSec /f
+reg delete "HKLM\SYSTEM\CurrentControlSet\Control\Lsa\MSV1_0" /v NTLMMinServerSec /f
+```
+
+**Safe to leave:** Netlogon secure-channel values, TCP/IP and MSS values, event log sizes,
+SEHOP, SafeDllSearchMode, WDigest, NetBIOS node type, DNS-over-HTTPS, LLTD and font provider settings.
+
+---
+
+## 3. Why many checks still failed
+
+- **Values in the wrong place.** Some part 3 values went to paths the checks do not read, so they earn nothing. They are inert and can stay. Examples: firewall logging under `SYSTEM\...\FirewallPolicy`, `SupportedEncryptionTypes` under `Control\Lsa\Kerberos`, `ScRemoveOption` under `Policies\System`, and Cortana/search and guest-logon values under the wrong policy keys.
+- **A part 1 value conflicts with a check.** `SpynetReporting=2` makes check 18.10.42.5.2 fail because that check passes only when the value is absent. Part 4 deletes it.
+- **Domain-only checks.** 2.3.6.1-2.3.6.6 and 18.6.14.1 appear to be domain-member settings and are not satisfiable on a standalone PC.
+
+---
+
+## 4. Part 4 files
+
+Built from the failed checks in `checks-1.csv`.
+
+| File | Purpose |
+|------|---------|
+| `cis-windows11-home-part4.reg` | Main file. About 150 checks. No major functional impact. |
+| `cis-windows11-home-part4-optional.reg` | About 22 checks. Can change behaviour. Import only if you accept the impact. |
+| `part4-extras.ps1` | Defender real-time protection diagnosis, optional account renames (`-RenameAccounts`). |
+| `rollback-part4.reg` | Reverts both .reg files. Service start types return to Windows defaults. |
+
+### Before you apply
+
+1. Keep or take a System Restore point.
+2. Export keys part 4 touches that earlier backups did not cover:
+
+```powershell
+reg export "HKLM\SYSTEM\CurrentControlSet\Control\SAM" C:\backup\sam-before.reg /y
+reg export "HKLM\SYSTEM\CurrentControlSet\Services\Spooler" C:\backup\spooler-before.reg /y
+reg export "HKLM\SYSTEM\CurrentControlSet\Services\TermService" C:\backup\termservice-before.reg /y
+reg export "HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer" C:\backup\lanmanserver-before.reg /y
+reg export "HKLM\SOFTWARE\Microsoft\Cryptography\Wintrust" C:\backup\wintrust-before.reg /y
+reg export "HKLM\SOFTWARE\Policies" C:\backup\policies-before-part4.reg /y
+```
+
+3. Resolve the Microsoft account question (section 1).
+
+### Apply order
+**Only perform the Optional part 4 registry load after you have checked what changes (see section 5).**
+
+| Step | Action |
+|------|--------|
+| 1 | `reg import cis-windows11-home-part4.reg` |
+| 2 |  Optional: `reg import cis-windows11-home-part4-optional.reg`|
+| 3 | `powershell -ExecutionPolicy Bypass -File .\part4-extras.ps1` |
+| 4 | `gpupdate /force` |
+| 5 | Reboot |
+
+---
+
+## 5. What part 4 changes
+
+### Main file
+
+- **Firewall:** notifications off, logging path/size/dropped/successful for all three profiles, public profile ignores local rules.
+- **Network:** insecure guest logons off, peer networking off, network bridge/ICS restrictions, Windows Connect Now registrars, RPC and printer-spooler hardening.
+- **Credentials and sign-in:** smart card removal lock, CredSSP oracle remediation, protected credentials delegation, custom SSP/AP loading blocked, sign-in screen privacy settings, password reveal off, security questions off.
+- **Telemetry and consumer features:** CEIP, handwriting data sharing, feedback notifications, OneSettings, diagnostic log and dump limits, online tips, widgets/news, GameDVR.
+- **Defender:** file hash computation, generic reports off, removable drive and email scanning on, SmartScreen set to Block (no bypass).
+- **Remote Desktop and WinRM policies:** redirection blocked, password prompt, SSL security layer, idle and disconnect timeouts, WinRM digest/RunAs/remote shell off.
+- **Updates:** no auto-restart with logged-on users, "Pause updates" removed.
+- **Audit and logging:** legacy audit override on, process creation command line, PowerShell transcription.
+- **Cleanup:** deletes `SpynetReporting`.
+
+Effects worth knowing:
+
+- Public firewall profile ignoring local rules can block apps on public Wi-Fi.
+- PowerShell transcription writes transcript files.
+- SmartScreen at Block removes the "run anyway" option.
+- CredSSP "Force Updated Clients" can block Remote Desktop to unpatched servers.
+
+### Optional file
+
+| Change | Effect |
+|--------|--------|
+| Print Spooler, Remote Desktop (TermService), Server (LanmanServer) disabled | No printing, no incoming RDP, no file sharing |
+| `ConsentPromptBehaviorUser=0` | **Standard users cannot elevate with credentials** |
+| Camera disabled | **Webcams stop working in apps** |
+| Location off | Location services disabled |
+| App Installer disabled, non-admin app installs blocked | MSIX installs and Store app installs by standard users blocked |
+| Standby network and S1-S3 sleep disabled | Sleep behaviour changes |
+| Cloud notifications off, Wi-Fi dropped when Ethernet connected | Fewer notifications; Wi-Fi turns off when wired |
+| Kernel DMA enumeration blocked | Some external DMA devices blocked |
+| Defender ASR rules and Network Protection | Can block legitimate apps or sites; inactive while real-time protection is off |
+| Feature updates deferred 180 days | **Major Windows updates delayed** |
+| Legal notice at logon | Banner shown at every sign-in |
+
+---
+
+## 6. Not included in part 4
+
+These account for most of the remaining failures:
+
+| Group | Reason |
+|-------|--------|
+| BitLocker policies (about 18 checks) | Only meaningful when managing BitLocker; PIN/key settings can affect boot |
+| Virtualization-based security (6) | Can cause driver and performance problems |
+| LAPS (7) | Requires Active Directory or Entra |
+| Microsoft Store removal (4) | Breaks the Store |
+| Blocking Microsoft accounts (18.10.41.1) | Can lock you out of Microsoft-account sign-in |
+| IPv6 disable | Breaks networking features |
+| Thunderbolt device block (18.9.7.1.2) | Blocks Thunderbolt peripherals |
+| Domain-member checks (2.3.6.x, 18.6.14.1) | Appear domain-only |
+| Services not installed (5.35, 5.40) | Nothing to disable |
+
+---
+
+## 7. Account renaming and Defender real-time protection
+
+Checks 2.3.1.4 and 2.3.1.5 fail when `net user` output contains "Admin" or "Guest" names:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\part4-extras.ps1 -RenameAccounts
+```
+
+This renames Administrator to `LocalAdm01` and Guest to `Visitor01`. Any other account whose
+name contains "admin" or "guest" still matches.
+
+---
+
+## 8. Rolling back
+
+| What | How |
+|------|-----|
+| Single part 3 value | The `reg delete` commands in section 2 |
+| All of part 3 | `reg import rollback-part3.reg` (loses the passing checks too) |
+| Part 4 (main + optional) | `reg import rollback-part4.reg` |
+| Exact prior state | Imports from `C:\backup\` and `C:\backup\part3\` |
+
+`rollback-part4.reg` restores `ShellSmartScreenLevel` to Warn and `SpynetReporting` to 2 (the
+part 1 values), sets Spooler and Server to Automatic and TermService to Manual, and deletes every
+other value part 4 added. Reboot after any rollback.
+
+---
+
+## Expected result
+
+A reboot, `gpupdate /force` and a rescan (if applicable) are needed.
