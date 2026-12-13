@@ -1,0 +1,165 @@
+Windows Registry Editor Version 5.00
+
+; CIS Windows 11 Home - PART 3 (LSA, network, MSS, firewall logging, event logs)
+; Import elevated:  reg import cis-windows11-home-part3.reg
+
+; ---- LSA / network security ----
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Lsa]
+"LmCompatibilityLevel"=dword:00000005
+"DisableDomainCreds"=dword:00000001
+"EveryoneIncludesAnonymous"=dword:00000000
+"UseMachineId"=dword:00000001
+"RestrictAnonymous"=dword:00000001
+"RestrictAnonymousSAM"=dword:00000001
+"NoLMHash"=dword:00000001
+"LimitBlankPasswordUse"=dword:00000001
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Lsa\MSV1_0]
+"NTLMMinClientSec"=dword:20080000
+"NTLMMinServerSec"=dword:20080000
+"allownullsessionfallback"=dword:00000000
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Lsa\Kerberos\Parameters]
+"SupportedEncryptionTypes"=dword:7ffffff8
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Lsa\pku2u]
+"AllowOnlineID"=dword:00000000
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Netlogon\Parameters]
+"RequireSignOrSeal"=dword:00000001
+"SealSecureChannel"=dword:00000001
+"SignSecureChannel"=dword:00000001
+"DisablePasswordChange"=dword:00000000
+"MaximumPasswordAge"=dword:0000001e
+"RequireStrongKey"=dword:00000001
+
+; ---- SMB server / workstation ----
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters]
+"AutoDisconnect"=dword:0000000f
+"EnableForcedLogOff"=dword:00000001
+"SMBServerNameHardeningLevel"=dword:00000001
+"RestrictNullSessAccess"=dword:00000001
+"NullSessionPipes"=""
+"NullSessionShares"=""
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters]
+"EnablePlainTextPassword"=dword:00000000
+"AllowInsecureGuestAuth"=dword:00000000
+
+; ---- Session Manager / SEHOP / SafeDLL ----
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager]
+"SafeDllSearchMode"=dword:00000001
+"ProtectionMode"=dword:00000001
+"ObCaseInsensitive"=dword:00000001
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\kernel]
+"DisableExceptionChainValidation"=dword:00000000
+
+; ---- WDigest - no plaintext creds ----
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest]
+"UseLogonCredential"=dword:00000000
+
+; ---- NetBIOS NodeType = P-node ----
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\NetBT\Parameters]
+"NodeType"=dword:00000002
+
+; ---- MSS / TCPIP ----
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters]
+"DisableIPSourceRouting"=dword:00000002
+"EnableICMPRedirect"=dword:00000000
+"KeepAliveTime"=dword:000493e0
+"PerformRouterDiscovery"=dword:00000000
+"TcpMaxDataRetransmissions"=dword:00000003
+"NoNameReleaseOnDemand"=dword:00000001
+"DisableSavePassword"=dword:00000001
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters]
+"DisableIPSourceRouting"=dword:00000002
+"TcpMaxDataRetransmissions"=dword:00000003
+
+; ---- Interactive logon ----
+[HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System]
+"DisableCAD"=dword:00000000
+"InactivityTimeoutSecs"=dword:00000384
+"MaxDevicePasswordFailedAttempts"=dword:0000000a
+"ScRemoveOption"="1"
+"NoConnectedUser"=dword:00000003
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon]
+"AutoAdminLogon"="0"
+"CachedLogonsCount"="4"
+"PasswordExpiryWarning"=dword:0000000e
+
+; ---- DNS / DoH / NetBIOS policy ----
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient]
+"DoHPolicy"=dword:00000002
+"EnableNetbios"=dword:00000000
+"EnableMulticast"=dword:00000000
+
+; ---- Firewall logging / inbound (all profiles) ----
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\DomainProfile]
+"DefaultInboundAction"=dword:00000001
+"DisableNotifications"=dword:00000001
+"LogDroppedPackets"=dword:00000001
+"LogSuccessfulConnections"=dword:00000001
+"LogFileSize"=dword:00004000
+"LogFilePath"="%SystemRoot%\\System32\\firewall.log"
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\StandardProfile]
+"DefaultInboundAction"=dword:00000001
+"DisableNotifications"=dword:00000001
+"LogDroppedPackets"=dword:00000001
+"LogSuccessfulConnections"=dword:00000001
+"LogFileSize"=dword:00004000
+"LogFilePath"="%SystemRoot%\\System32\\firewall.log"
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\PublicProfile]
+"DefaultInboundAction"=dword:00000001
+"DisableNotifications"=dword:00000001
+"LogDroppedPackets"=dword:00000001
+"LogSuccessfulConnections"=dword:00000001
+"LogFileSize"=dword:00004000
+"LogFilePath"="%SystemRoot%\\System32\\firewall.log"
+"AllowLocalPolicyMerge"=dword:00000000
+"AllowLocalIPsecPolicyMerge"=dword:00000000
+
+; ---- Event log sizes ----
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\EventLog\Security]
+"MaxSize"=dword:00030000
+"Retention"=dword:00000000
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\EventLog\Application]
+"MaxSize"=dword:00008000
+"Retention"=dword:00000000
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\EventLog\Setup]
+"MaxSize"=dword:00008000
+"Retention"=dword:00000000
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\EventLog\System]
+"MaxSize"=dword:00008000
+"Retention"=dword:00000000
+
+; ---- Search / Cortana ----
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Windows Search]
+"AllowCortana"=dword:00000000
+"AllowCortanaAboveLock"=dword:00000000
+"AllowCloudSearch"=dword:00000000
+"AllowSearchToUseLocation"=dword:00000000
+"EnableDynamicContentInWSB"=dword:00000000
+"AllowIndexingEncryptedStoresOrItems"=dword:00000000
+
+; ---- Feeds / OneDrive / clipboard / font / LLTD ----
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Internet Explorer\Feeds]
+"DisableEnclosureDownload"=dword:00000001
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\OneDrive]
+"DisableFileSyncNGSC"=dword:00000001
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System]
+"DisableCloudClipboardIntegration"=dword:00000001
+"EnableFontProviders"=dword:00000000
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\LLTD]
+"EnableLLTDIO"=dword:00000000
+"EnableRspndr"=dword:00000000

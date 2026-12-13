@@ -1,0 +1,75 @@
+Windows Registry Editor Version 5.00
+
+; CIS Windows 11 Home - PART 4 OPTIONAL (changes that affect functionality - read the notes first)
+; Import elevated only if you accept the impact: reg import cis-windows11-home-part4-optional.reg
+
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Policies\System]
+"ConsentPromptBehaviorUser"=dword:00000000
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Spooler]
+"Start"=dword:00000004
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\TermService]
+"Start"=dword:00000004
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\LanmanServer]
+"Start"=dword:00000004
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WcmSvc\GroupPolicy]
+"fMinimizeConnections"=dword:00000003
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\PushNotifications]
+"NoCloudApplicationNotification"=dword:00000001
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Kernel DMA Protection]
+"DeviceEnumerationPolicy"=dword:00000000
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Power\PowerSettings\f15576e8-98b7-4186-b944-eafa664402d9]
+"DCSettingIndex"=dword:00000000
+"ACSettingIndex"=dword:00000000
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Power\PowerSettings\abfc2519-3608-4c2a-94ea-171b0ed546ab]
+"DCSettingIndex"=dword:00000000
+"ACSettingIndex"=dword:00000000
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Appx]
+"BlockNonAdminUserInstall"=dword:00000001
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Camera]
+"AllowCamera"=dword:00000000
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\AppInstaller]
+"EnableAppInstaller"=dword:00000000
+"EnableExperimentalFeatures"=dword:00000000
+"EnableHashOverride"=dword:00000000
+"EnableMSAppInstallerProtocol"=dword:00000000
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors]
+"DisableLocation"=dword:00000001
+
+[HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows Defender\Windows Defender Exploit Guard\ASR]
+"ExploitGuard_ASR_Rules"=dword:00000001
+
+[HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows Defender\Windows Defender Exploit Guard\ASR\Rules]
+"26190899-1602-49E8-8B27-eB1D0A1CE869"="1"
+"3B576869-A4EC-4529-8536-B80A7769E899"="1"
+"5BEB7EFE-FD9A-4556-801D-275E5FFC04CC"="1"
+"75668C1F-73B5-4CF0-BB93-3ECF5CB7CC84"="1"
+"7674BA52-37EB-4A4F-A9A1-F0F9A1619A2C"="1"
+"92E97FA1-2EDF-4476-BDD6-9DD0B4DDDC7B"="1"
+"9E6C4E1F-7D60-472F-bA1A-A39EF669E4B2"="1"
+"B2B3F03D-6A65-4F7B-A9C7-1C7EF74A9BA4"="1"
+"BE9BA2D9-53EA-4CDC-84E5-9B1EEEE46550"="1"
+"D3E037E1-3EB8-44C8-A917-57927947596D"="1"
+"D4F940AB-401B-4EFC-AADC-AD5F3C50688A"="1"
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows Defender\Windows Defender Exploit Guard\Network Protection]
+"EnableNetworkProtection"=dword:00000001
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate]
+"DeferFeatureUpdates"=dword:00000001
+"DeferFeatureUpdatesPeriodInDays"=dword:000000b4
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System]
+"legalnoticecaption"="Authorized use only"
+"legalnoticetext"="This computer is private property. Unauthorized access is prohibited."
