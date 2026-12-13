@@ -9,7 +9,7 @@ setting is applied through `.reg` files and PowerShell instead.
 
 ## Results
 
-| Stage | Passed | Failed | Score |
+| Stage | Passed | Failed | Score\* |
 |-------|--------|--------|-------|
 | Original scan (Enterprise CIS policy) | 128 | 346 | 27% |
 | Home-specific SCA policy | 124 | 315 | 28% |
@@ -18,6 +18,13 @@ setting is applied through `.reg` files and PowerShell instead.
 | With the elevation lockdown imported | 389 | 50 | 88% |
 
 43 checks are not applicable (up from 8 in the original scan). Scan date: 13 Dec 2026.
+
+\* Percentages are measured against revised CIS Benchmarks, scored with the custom Wazuh SCA
+policy in this repository rather than the official CIS-CAT tool. A check passes only when the
+policy's expected registry path and value are present and correct, so these figures are a
+like-for-like comparison between stages here, not a substitute for a CIS-CAT assessment. An
+independent assessment will differ, in either direction, depending on how far the policy text
+has been revised from the published benchmark.
 
 The last two rows differ by a single check. `ConsentPromptBehaviorUser=0` passes one more check
 but leaves a standard user with no way to elevate, which is why it now lives in its own file
