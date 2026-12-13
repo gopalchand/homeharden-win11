@@ -2,7 +2,8 @@
   part4-extras.ps1
   Handles the remaining failed checks that a .reg cannot fix:
     - Defender real-time protection (diagnose, then enable if allowed)
-    - Optional: rename built-in Administrator / Guest accounts (-RenameAccounts)
+    - Optional: rename built-in Administrator / Guest accounts and clear their
+      descriptions (-RenameAccounts)
   Run elevated.
 #>
 param([switch]$RenameAccounts)
@@ -78,22 +79,46 @@ if ($null -eq $mp -or $null -eq $status) {
 
 if ($RenameAccounts) {
     Write-Host "`n== Renaming built-in accounts ==" -ForegroundColor Cyan
-    $renames = @(
-        @{ Old='Administrator'; New='LocalAdmf3w0t' },
-        @{ Old='Guest';         New='Visitor06s4d' }
+    # Accounts are located by RID, not by name, so this is safe to re-run after a
+    # manual rename. Renaming alone is not enough: the factory description still
+    # reads "Built-in account for ...", which identifies the account as surely as
+    # the name does. Both descriptions are replaced as part of the same step.
+    $targets = @(
+        @{ Rid = '-500'; Default = 'Administrator'; New = 'LocalAdmf3w0t'; Desc = 'Local administrative account' },
+        @{ Rid = '-501'; Default = 'Guest';         New = 'Visitor06s4d';  Desc = 'Local guest account' }
     )
-    foreach ($r in $renames) {
-        try {
-            Rename-LocalUser -Name $r.Old -NewName $r.New -ErrorAction Stop
-        } catch { Write-Warning "  $($r.Old): $_" }
-        if (Get-LocalUser -Name $r.New -ErrorAction SilentlyContinue) {
-            Write-Host "  OK      $($r.Old) -> $($r.New)" -ForegroundColor Green
+    foreach ($t in $targets) {
+        $acct = Get-LocalUser -ErrorAction SilentlyContinue | Where-Object { $_.SID.Value -like "*$($t.Rid)" }
+        if (-not $acct) {
+            Write-Warning "  No account with RID $($t.Rid) was found."
+            $failures.Add("Locate RID $($t.Rid)")
+            continue
+        }
+
+        if ($acct.Name -eq $t.Default) {
+            try {
+                Rename-LocalUser -Name $t.Default -NewName $t.New -ErrorAction Stop
+                Write-Host "  OK      $($t.Default) -> $($t.New)" -ForegroundColor Green
+                $acct = Get-LocalUser -Name $t.New -ErrorAction Stop
+            } catch {
+                Write-Warning "  $($t.Default): $_"
+                $failures.Add("Rename $($t.Default)")
+            }
         } else {
-            Write-Host "  FAILED  $($r.Old) was not renamed to $($r.New)" -ForegroundColor Red
-            $failures.Add("Rename $($r.Old)")
+            Write-Host "  SKIP    RID $($t.Rid) is already renamed to $($acct.Name)" -ForegroundColor DarkGray
+        }
+
+        try {
+            Set-LocalUser -Name $acct.Name -Description $t.Desc -ErrorAction Stop
+            Write-Host "  OK      description set: $($t.Desc)" -ForegroundColor Green
+        } catch {
+            Write-Warning "  $($acct.Name) description: $_"
+            $failures.Add("Description for $($acct.Name)")
         }
     }
-    Write-Host "  Note: any account name containing 'admin' or 'guest' still matches the check."
+    Write-Host "  Note: the check looks for the default account name, so any name other than" -ForegroundColor DarkGray
+    Write-Host "  'Administrator' or 'Guest' satisfies it. The description is not scored, but" -ForegroundColor DarkGray
+    Write-Host "  leaving the factory text in place defeats the purpose of the rename." -ForegroundColor DarkGray
 }
 
 if ($failures.Count -gt 0) {
