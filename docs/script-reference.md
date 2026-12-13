@@ -15,7 +15,7 @@ File groups:
 - `cis-windows11-home-elevation-lockdown.reg` - optional single value that blocks standard-user elevation
 - `finish-hardening.ps1` - settings that cannot be done via the registry
 - `services-audit.ps1` - service disabling + audit policy
-- `part4-extras.ps1` - Defender real-time protection, optional account renames
+- `part4-extras.ps1` - Defender real-time protection, optional account renames and descriptions
 - `backup-before-part3.ps1` - registry exports, service snapshot, audit policy backup
 - `rollback-*` - one rollback per apply stage
 
@@ -113,6 +113,14 @@ reads. It is the stage that moves the score from 48% to 88%.
 | Defender | File hash computation, removable drive and email scanning, SmartScreen set to Block | No "run anyway" bypass |
 | RDP / WinRM | Redirection blocked, SSL layer, idle and disconnect timeouts, digest/RunAs/shell off | Stricter remote management |
 | Cleanup | Deletes `SpynetReporting` | Restores the value the check expects to be absent |
+
+Two of the values part 4 writes are blocked by the operating system itself on
+Windows 11 24H2 and later: `Dsh\AllowNewsAndInterests` and
+`Windows Feeds\EnableFeeds`. The User Choice Protection Driver (`ucpd.sys`)
+refuses those writes even when elevated, so the import reports access denied,
+the values are never created, and `reg query` reports them as not found. Two
+SCA checks fail as a result and cannot be passed through the registry on those
+builds. See the README for the confirmation command.
 
 `cis-windows11-home-part4-optional.reg` is separate because each setting changes
 behaviour: printing, incoming RDP and file sharing can stop, the camera can be
@@ -222,11 +230,41 @@ the script prints `UNKNOWN` and does not draw a conclusion, rather than ending
 the run before the explanation appears. The script exits 1 when a check failed
 or a read failed, and 0 when everything verified.
 
-With `-RenameAccounts` it renames the built-in accounts to `LocalAdmf3w0t` and
-`Visitor06s4d`, then confirms each rename with `Get-LocalUser`. A rename that
-did not take prints FAILED instead of a success message and counts toward the
-exit code. Any other account whose name contains "admin" or "guest" still
-matches checks 2.3.1.4 and 2.3.1.5.
+### `-RenameAccounts`
+
+With `-RenameAccounts` the script handles the two built-in accounts, for checks
+2.3.1.4 (administrator) and 2.3.1.5 (guest).
+
+| RID | Default name | New name | New description |
+|-----|--------------|----------|-----------------|
+| `-500` | `Administrator` | `LocalAdmf3w0t` | `Local administrative account` |
+| `-501` | `Guest` | `Visitor06s4d` | `Local guest account` |
+
+Accounts are located **by RID**, not by name: the script filters `Get-LocalUser`
+on the SID suffix `-500` or `-501`. This matters because the built-in accounts
+may already have been renamed by hand, and a name-based lookup would then report
+a failure on a machine that is correctly configured.
+
+The rename and the description are two separate steps on purpose. Renaming alone
+leaves the factory description in place - `Built-in account for guest access to
+the computer/domain` - which identifies the account as reliably as the name it
+was given. The description is what most rename guides omit, and what an
+enumeration tool reads first.
+
+The step is safe to re-run:
+
+- Default name still present - it renames, then sets the description.
+- Different name already in use - it prints `SKIP ... already renamed to <name>`
+  and still sets the description, which fixes an earlier rename that left the
+  factory text behind.
+- No account with that RID - it warns and records a locate failure rather than
+  reporting a failed rename.
+
+Locate, rename and description failures are tracked separately, so the exit code
+names the step that actually failed. Only the account name is scored; the
+description changes nothing for the scan result, but it is worth doing on its own
+merits. Note that the two new names are arbitrary - any name other than
+`Administrator` or `Guest` satisfies both checks.
 
 ---
 
@@ -312,6 +350,9 @@ elevation denied.
 - **The elevation lockdown file** stops standard users elevating at all. It
   gains one check and costs the credential prompt, so import it deliberately and
   keep `rollback-elevation-lockdown.reg` to hand.
+- **The two widgets values** in part 4 cannot be written on Windows 11 24H2 and
+  later, because `ucpd.sys` blocks them. The import reports access denied and
+  `reg query` says not found; that is the operating system, not a bad file.
 
 Each change is reversible with the matching rollback file - see
 `backup-rollback-guide.md`.
