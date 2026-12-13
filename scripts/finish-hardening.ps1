@@ -17,13 +17,29 @@ $failures = New-Object System.Collections.Generic.List[string]
 
 function Set-AccountPolicy {
     param([string]$Label, [string[]]$Args)
-    net accounts @Args | Out-Null
-    if ($LASTEXITCODE -eq 0) {
+
+    # net.exe can print an error and still return 0, so the text matters as
+    # much as the exit code.
+    $output = & net.exe accounts @Args 2>&1
+    $code   = $LASTEXITCODE
+    $text   = ($output | Out-String)
+
+    $rejected = $text -match 'System error|one or more errors|parameter is incorrect|Access is denied'
+
+    if ($code -eq 0 -and -not $rejected) {
         Write-Host ("  OK      {0}" -f $Label) -ForegroundColor Green
-    } else {
-        Write-Host ("  FAILED  {0} (net accounts exit {1})" -f $Label, $LASTEXITCODE) -ForegroundColor Red
-        $script:failures.Add("Account policy: $Label")
+        return
     }
+
+    $reason = if ($code -ne 0) { "net accounts exit $code" } else { "net reported an error" }
+    Write-Host ("  FAILED  {0} ({1})" -f $Label, $reason) -ForegroundColor Red
+
+    $detail = $text.Trim()
+    if ($detail) {
+        Write-Host ("          {0}" -f ($detail -replace "`r?`n", ' ')) -ForegroundColor DarkGray
+    }
+
+    $script:failures.Add("Account policy: $Label")
 }
 
 Write-Host "== 1. Account / password policy ==" -ForegroundColor Cyan
@@ -50,11 +66,15 @@ if ($smb1.State -ne 'Disabled') {
 }
 
 Write-Host "`n== 3. Disable Guest account ==" -ForegroundColor Cyan
-net user guest /active:no | Out-Null
-if ($LASTEXITCODE -eq 0) {
+$guestOut = & net.exe user guest /active:no 2>&1 | Out-String
+if ($LASTEXITCODE -eq 0 -and $guestOut -notmatch 'System error|one or more errors') {
     Write-Host "  OK      Guest account disabled"
 } else {
     Write-Host "  FAILED  Guest account (net user exit $LASTEXITCODE)" -ForegroundColor Red
+    $guestDetail = $guestOut.Trim()
+    if ($guestDetail) {
+        Write-Host ("          {0}" -f ($guestDetail -replace "`r?`n", ' ')) -ForegroundColor DarkGray
+    }
     $failures.Add("Guest account disable")
 }
 
