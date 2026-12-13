@@ -199,8 +199,14 @@ Checks 2.3.1.4 and 2.3.1.5 fail when `net user` output contains "Admin" or "Gues
 powershell -ExecutionPolicy Bypass -File .\part4-extras.ps1 -RenameAccounts
 ```
 
-This renames Administrator to `LocalAdm01` and Guest to `Visitor01`. Any other account whose
-name contains "admin" or "guest" still matches.
+This renames Administrator to `LocalAdmf3w0t` and Guest to `Visitor06s4d`, then confirms each
+rename with `Get-LocalUser`. A rename that did not take prints FAILED instead of a success
+message, so a silent failure is visible in the output. Any other account whose name contains
+"admin" or "guest" still matches.
+
+If real-time protection stays off after the script runs, Tamper Protection may be rejecting the
+change, or a third-party antivirus may own protection. The script prints which of the two it
+suspects.
 
 ---
 
