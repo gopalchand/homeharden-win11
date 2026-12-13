@@ -1,0 +1,105 @@
+Windows Registry Editor Version 5.00
+
+; ROLLBACK for CIS Windows 11 Home PART 3
+; Import elevated:  reg import rollback-part3.reg
+; Note: services must be restored from services-before.csv (see restore note).
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Lsa]
+"LmCompatibilityLevel"=-
+"DisableDomainCreds"=-
+"EveryoneIncludesAnonymous"=-
+"UseMachineId"=-
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Lsa\MSV1_0]
+"NTLMMinClientSec"=-
+"NTLMMinServerSec"=-
+"allownullsessionfallback"=-
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Lsa\Kerberos\Parameters]
+"SupportedEncryptionTypes"=-
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Lsa\pku2u]
+"AllowOnlineID"=-
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Netlogon\Parameters]
+"RequireSignOrSeal"=-
+"SealSecureChannel"=-
+"SignSecureChannel"=-
+"DisablePasswordChange"=-
+"MaximumPasswordAge"=-
+"RequireStrongKey"=-
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters]
+"AutoDisconnect"=-
+"EnableForcedLogOff"=-
+"SMBServerNameHardeningLevel"=-
+"RestrictNullSessAccess"=-
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters]
+"EnablePlainTextPassword"=-
+"AllowInsecureGuestAuth"=-
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager]
+"SafeDllSearchMode"=-
+"ProtectionMode"=-
+"ObCaseInsensitive"=-
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\kernel]
+"DisableExceptionChainValidation"=-
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest]
+"UseLogonCredential"=-
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\NetBT\Parameters]
+"NodeType"=-
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters]
+"DisableIPSourceRouting"=-
+"EnableICMPRedirect"=-
+"KeepAliveTime"=-
+"PerformRouterDiscovery"=-
+"TcpMaxDataRetransmissions"=-
+"NoNameReleaseOnDemand"=-
+"DisableSavePassword"=-
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters]
+"DisableIPSourceRouting"=-
+"TcpMaxDataRetransmissions"=-
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System]
+"DisableCAD"=-
+"InactivityTimeoutSecs"=-
+"MaxDevicePasswordFailedAttempts"=-
+"ScRemoveOption"=-
+"NoConnectedUser"=-
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon]
+"AutoAdminLogon"=-
+"CachedLogonsCount"=-
+"PasswordExpiryWarning"=-
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient]
+"DoHPolicy"=-
+"EnableNetbios"=-
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Windows Search]
+"AllowCortana"=-
+"AllowCortanaAboveLock"=-
+"AllowCloudSearch"=-
+"AllowSearchToUseLocation"=-
+"EnableDynamicContentInWSB"=-
+"AllowIndexingEncryptedStoresOrItems"=-
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Internet Explorer\Feeds]
+"DisableEnclosureDownload"=-
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\OneDrive]
+"DisableFileSyncNGSC"=-
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System]
+"DisableCloudClipboardIntegration"=-
+"EnableFontProviders"=-
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\LLTD]
+"EnableLLTDIO"=-
+"EnableRspndr"=-
