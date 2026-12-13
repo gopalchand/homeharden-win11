@@ -1,0 +1,11 @@
+# Generated Wazuh SCA policy - build locally, never commit
+# Derived from CIS Benchmark content; see policy/README.md for why.
+policy/*.yml
+policy/*.yaml
+
+# Local scan exports (list failed checks taken from the benchmark)
+checks-*.csv
+
+# Local logs and scratch output
+*.log
+backup/

@@ -15,6 +15,14 @@ is deliberately not published here.
 Instead you generate it yourself from the copy that already ships with Wazuh. The
 process keeps Wazuh's GPL-2.0 header intact.
 
+The root `.gitignore` enforces this: `policy/*.yml` is ignored, so a generated copy
+left in the folder cannot be committed by accident, here or in a fork. If you intend
+to publish a policy anyway, `git add -f` overrides it - read the licence section
+below before you do.
+
+Other generated or local files are ignored for the same reason: `checks-*.csv` scan
+exports reproduce the failed-check list, and `*.log` and `backup/` are local scratch.
+
 ## Getting the source policy
 
 Wazuh ships the Windows 11 SCA policy as `cis_win11_enterprise.yml`. Common
