@@ -3,6 +3,7 @@
   Run elevated BEFORE applying part3.reg and services-audit.ps1.
   Exports the new registry keys, saves service startup types, and backs up audit policy.
   Every export is verified; a missing file is reported, not assumed.
+  The service baseline is timestamped and never overwrites an existing one.
 #>
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Write-Error "Run as Administrator."; exit 1
@@ -64,9 +65,23 @@ foreach ($n in ($keys.Keys | Sort-Object)) {
 }
 
 Write-Host "`n== Saving service startup types ==" -ForegroundColor Cyan
+# A baseline taken after hardening would record disabled services, and a
+# rollback would then restore them to Disabled. Keep the first one.
+$stamp    = Get-Date -Format 'yyyyMMdd-HHmmss'
+$snapshot = Join-Path $bk "services-before-$stamp.csv"
 Get-Service | Select-Object Name, Status, StartType |
-    Export-Csv "$bk\services-before.csv" -NoTypeInformation
-Write-Host "  Saved to $bk\services-before.csv"
+    Export-Csv $snapshot -NoTypeInformation
+Write-Host "  Saved to $snapshot"
+
+$legacy = Join-Path $bk "services-before.csv"
+if (-not (Test-Path $legacy)) {
+    Copy-Item $snapshot $legacy
+    Write-Host "  Also wrote $legacy (used by the rollback scripts)"
+} else {
+    $age = (Get-Item $legacy).LastWriteTime
+    Write-Host "  Keeping existing baseline $legacy from $age (not overwritten)." -ForegroundColor Yellow
+    Write-Host "  If that baseline predates hardening, it is the one you want." -ForegroundColor Yellow
+}
 
 Write-Host "`n== Backing up audit policy ==" -ForegroundColor Cyan
 auditpol /backup /file:"$bk\audit-before.csv" | Out-Null

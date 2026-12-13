@@ -68,7 +68,11 @@ powershell -ExecutionPolicy Bypass -File .\backup-before-part3.ps1
 It automatically:
 
 - Exports the ~21 registry keys part 3 touches into `C:\backup\part3\`.
-- Saves every service's Status and StartType to `services-before.csv`.
+- Saves every service's Status and StartType to a timestamped
+  `services-before-<timestamp>.csv`.
+- Writes `services-before.csv` only if it does not already exist. Later runs
+  keep the original baseline, because a snapshot taken after hardening would
+  record disabled services and the rollback would restore them to Disabled.
 - Backs up the audit policy with `auditpol /backup`.
 
 ---
@@ -115,6 +119,21 @@ started, no key-hunting.
 > (Spooler, LanmanServer, TermService) are commented out so you do not break
 > printing, file sharing, or RDP by accident. Uncomment only if intended.
 
+> `finish-hardening.ps1` checks every step and exits 1 if anything fails.
+> It verifies the password and lockout policy by exporting the security
+> policy with `secedit`. If that export cannot run, the script reports
+> INCOMPLETE even though the settings were probably applied. Before you
+> troubleshoot a mismatch, confirm by hand:
+>
+> ```powershell
+> net accounts
+> secedit /export /cfg $env:TEMP\secpol.inf
+> Get-Content $env:TEMP\secpol.inf | Select-String 'MinimumPasswordLength'
+> ```
+>
+> A genuine MISMATCH line names the key that did not take. An "Export
+> security policy" failure is a tooling problem, not a policy problem.
+
 ---
 
 ## 7. Rolling back
@@ -143,7 +162,18 @@ powershell -ExecutionPolicy Bypass -File .\rollback-finish-hardening.ps1
 
 ### Restore disabled services (part 3)
 
-Read the old startup type from the CSV - never guess:
+Use the rollback script. It reads the snapshot and re-enables only the
+services `services-audit.ps1` disables, leaving every other service alone:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\rollback\rollback-services-audit.ps1
+```
+
+It prefers `services-before.csv` when present and otherwise takes the newest
+`services-before-*.csv`. Keep the repository layout intact: the script reads
+the shared service list from `scripts\services-cis-list.ps1`.
+
+To restore one service by hand:
 
 ```powershell
 Import-Csv C:\backup\part3\services-before.csv |
@@ -198,7 +228,8 @@ Reboot after any rollback - UAC, Defender, and the policy engine need it.
 | Roll back parts 1-2 | `reg import rollback-cis-windows11.reg` |
 | Roll back part 3 | `reg import rollback-part3.reg` |
 | Roll back policy/SMBv1 | `rollback-finish-hardening.ps1` |
-| Restore a service | `Import-Csv ... services-before.csv` -> `Set-Service` |
+| Restore all disabled services | `rollback\rollback-services-audit.ps1` |
+| Restore one service | `Import-Csv ... services-before.csv` -> `Set-Service` |
 | Restore audit policy | `auditpol /restore /file:...audit-before.csv` |
 | Restore exact policy | `secedit /configure /db ... /cfg C:\backup\security-before.inf /areas SECURITYPOLICY` |
 
@@ -210,7 +241,7 @@ For every change, know the undo **before** you make it:
 
 - Registry parts 1-2 -> `rollback-cis-windows11.reg` or exported keys.
 - Registry part 3 -> `rollback-part3.reg` or the `C:\backup\part3` exports.
-- Services -> `services-before.csv` (StartType snapshot).
+- Services -> `rollback-services-audit.ps1` (StartType snapshot).
 - Audit policy -> `auditpol /restore`.
 - Password/lockout policy -> `secedit` restore or `net accounts` defaults.
 - SMBv1 -> re-enable the Windows feature.
