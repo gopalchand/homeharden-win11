@@ -127,6 +127,10 @@ reg export "HKLM\SOFTWARE\Policies" C:\backup\policies-before-part4.reg /y
 | 4 | `gpupdate /force` |
 | 5 | Reboot |
 
+> The optional file must come **after** the main file. Both write
+> `SupportedEncryptionTypes` under `Policies\System\Kerberos\Parameters`, and the optional file's
+> value is the one that sticks. Import it first and the main file quietly puts RC4 back.
+
 ---
 
 ## 5. What part 4 changes
@@ -164,6 +168,7 @@ Effects worth knowing:
 | Kernel DMA enumeration blocked | Some external DMA devices blocked |
 | Defender ASR rules and Network Protection | Can block legitimate apps or sites; inactive while real-time protection is off |
 | Feature updates deferred 180 days | **Major Windows updates delayed** |
+| Kerberos RC4 dropped (`SupportedEncryptionTypes=0x7FFFFFF8`) | **RC4-only NAS boxes, printers and Kerberos appliances stop authenticating.** The main file keeps `0x7FFFFFFC`, which still passes the check; this row is the opt-in tightening |
 | Legal notice at logon | Banner shown at every sign-in |
 
 With `ConsentPromptBehaviorUser=0`, standard users get no consent prompt at all; they must type
@@ -222,6 +227,9 @@ suspects.
 `rollback-part4.reg` restores `ShellSmartScreenLevel` to Warn and `SpynetReporting` to 2 (the
 part 1 values), sets Spooler and Server to Automatic and TermService to Manual, and deletes every
 other value part 4 added. Reboot after any rollback.
+
+Because both part 4 files write `SupportedEncryptionTypes`, the rollback deletes the value outright
+rather than restoring `0x7FFFFFFC`. Absence is the Windows default, which allows RC4 again.
 
 ---
 
